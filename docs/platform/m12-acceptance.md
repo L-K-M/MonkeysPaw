@@ -2,8 +2,9 @@
 
 M12 is open. **Owner execution results, actual observations and evidence
 remain NOT RUN.** Decision answers are recorded separately below. No owner
-execution is asserted here. No agent creates or pushes
-a tag. Only the owner authorizes publication and creates/pushes `v1.0.0`.
+execution is asserted here. Only the owner authorizes publication of
+`v1.0.0`; D-TAG records the owner's instruction to the supervising agent
+to cut and push it.
 
 Use the [coverage table](#source-to-sign-off-coverage),
 [candidate phase](#candidate-phase-before-tagging) and
@@ -71,6 +72,7 @@ authorized choice and date; it does not turn an unrun physical check into PASS.
 | D-SIGN | [macOS install](macos.md#m2-macos-artifacts-and-installation-not-run) `N3; N5`; [M7 prerequisites](m7-acceptance.md#owner-prerequisites) `T1.R3` | Owner / actual macOS signing mode | NOT RUN | Record signing choice; require real quarantine/AX/Keychain update evidence; retain Android public signer | v1.0.0 stays ad-hoc signed, without Developer ID or notarization; owner decision 2026-10-19. First-launch checks remain NOT RUN. | DECIDED | owner answer to supervisor, 2026-10-19 |
 | D-PRIVATE | [M7 prerequisites](m7-acceptance.md#owner-prerequisites) `P1` and former `T1.R1.C2` (removed); [Security](../../SECURITY.md) | Owner / repository settings | NOT RUN | Record the owner's reporting requirement disposition | Remove the private vulnerability reporting section and enablement prerequisite; owner decision 2026-10-19 | DECIDED | owner answer to supervisor, 2026-10-19 |
 | D-GHCR | [M7 prerequisites](m7-acceptance.md#owner-prerequisites) `T1.R6` (registry clause removed); [image contract](../../CICD.md#ci-and-releases) | Owner / server image distribution | NOT RUN | Record distribution choice; retain both native image build/smoke gates and owner deployment checks | Do not push the server image to GHCR or any registry; registry distribution is not provided yet and the owner will arrange it later; owner decision 2026-10-19 | DECIDED | owner answer to supervisor, 2026-10-19 |
+| D-TAG | [M12](../plan/15-milestones.md#15-milestones); [release contract](../../CICD.md#ci-and-releases) | Owner / tag and publication of `v1.0.0` | Owner / 2026-12-06 | Record the owner's publication authorization and who creates the tag | Owner instructed the supervising agent on 2026-12-06 to cut the release. The agent runs `scripts/release.sh 1.0.0 --push` from reviewed main, dated 2026-12-06 in the changelog. Candidate rows were not run before tagging; every C and P row stays NOT RUN and M12 stays open. | DECIDED | owner instruction to supervising agent, 2026-12-06 |
 
 ## Open dispositions and accepted platform rules
 
@@ -1509,4 +1511,4 @@ Reconcile exact final main, current CI/review and artifact identities after
 every change; rerun affected rows when code or bytes change. Commit results
 and evidence references before declaring M12 or its prerequisite milestones
 closed. Only the owner creates/pushes the tag or decides cleanup/retry after
-publication failure. This document records no authorization to tag today.
+publication failure. D-TAG records the owner's 2026-12-06 tag authorization.

@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
 ### Added
 
 - Folder headings in prompt lists: the picker and Library list on macOS and
@@ -28,44 +30,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - `scripts/build.sh --install` installs what the run built: the macOS app,
   the deb or (when the deb is not targeted) the Flatpak bundle, and the APK on
   the connected device.
-
-### Changed
-
-- macOS Improve Prompt shows invalid drafts and keeps improvements open when
-  you cancel a queued acceptance.
-- macOS Improve Prompt gains request context, centered progress and fixed
-  retry and acceptance controls.
-- macOS Assistant separates Review & Improve from Improve Directly. New
-  prompt generation moves to New Prompt → Generate with Assistant….
-- Prompt improvements open in a separate resizable macOS window with wrapping
-  diff columns.
-- Compose runs only the sync server behind your existing HTTPS proxy.
-  Removed bundled Caddy and added Nginx Proxy Manager network/setup guidance.
-- Local macOS builds no longer need create-dmg. Without it, the dmg has the
-  app and the Applications link but no window layout. CI still requires it.
-
-### Fixed
-
-- macOS Assistant no longer repeats "Working…" or leaves a blank improvement
-  window after Cancel or Reject.
-- macOS fill-form help stays available through each blank’s accessible help
-  and tooltip, with the focused description in a single marginal gloss.
-- macOS search keeps keyboard focus when matches return after an empty result.
-- UUID-based secret-account factories construct their validated names directly,
-  removing the forced-try crash reported during macOS sync sign-in.
-- Stored secret-account references use byte-based ASCII validation, avoiding
-  the CharacterSet path implicated in Xcode 27 provider-settings load failures.
-- macOS packaging checks the universal slices with `lipo -archs`; Xcode 27's
-  `lipo` rejected the multi-arch `-verify_arch` form and failed the build.
-- Local macOS packaging recovers from missing or invalid create-dmg output
-  with a verified plain image, allowing `--install` to proceed.
-- Successful macOS installs reveal the installed app in Applications instead
-  of opening `dist/`. `--no-open` suppresses Finder.
-
-## [1.0.0] - 2026-10-20
-
-### Added
-
 - macOS 14+ menu-bar app and Linux GTK app with global shortcuts, a searchable
   prompt picker, fill forms with live preview, remembered fields, paste and Copy.
   Setup and Test paste help configure permissions and delivery backends.
@@ -96,6 +60,18 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Changed
 
+- macOS Improve Prompt shows invalid drafts and keeps improvements open when
+  you cancel a queued acceptance.
+- macOS Improve Prompt gains request context, centered progress and fixed
+  retry and acceptance controls.
+- macOS Assistant separates Review & Improve from Improve Directly. New
+  prompt generation moves to New Prompt → Generate with Assistant….
+- Prompt improvements open in a separate resizable macOS window with wrapping
+  diff columns.
+- Compose runs only the sync server behind your existing HTTPS proxy.
+  Removed bundled Caddy and added Nginx Proxy Manager network/setup guidance.
+- Local macOS builds no longer need create-dmg. Without it, the dmg has the
+  app and the Applications link but no window layout. CI still requires it.
 - Desktop delivery adds Repeat with its own initially unbound shortcut,
   Linux Standard/Terminal paste choices and optional previous-text clipboard
   restore, off by default. Restore has timing and simultaneous-copy
@@ -103,6 +79,24 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - Desktop stable-release checks default on and send GitHub your IP and app
   version. Turn off automatic checks or use Check Now in Settings → General.
   View release opens a browser; download and install updates yourself.
+
+### Fixed
+
+- macOS Assistant no longer repeats "Working…" or leaves a blank improvement
+  window after Cancel or Reject.
+- macOS fill-form help stays available through each blank’s accessible help
+  and tooltip, with the focused description in a single marginal gloss.
+- macOS search keeps keyboard focus when matches return after an empty result.
+- UUID-based secret-account factories construct their validated names directly,
+  removing the forced-try crash reported during macOS sync sign-in.
+- Stored secret-account references use byte-based ASCII validation, avoiding
+  the CharacterSet path implicated in Xcode 27 provider-settings load failures.
+- macOS packaging checks the universal slices with `lipo -archs`; Xcode 27's
+  `lipo` rejected the multi-arch `-verify_arch` form and failed the build.
+- Local macOS packaging recovers from missing or invalid create-dmg output
+  with a verified plain image, allowing `--install` to proceed.
+- Successful macOS installs reveal the installed app in Applications instead
+  of opening `dist/`. `--no-open` suppresses Finder.
 
 ### Security
 
