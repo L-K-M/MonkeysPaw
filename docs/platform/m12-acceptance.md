@@ -1510,5 +1510,6 @@ need the source rule and observed fallback evidence, never a fabricated PASS.
 Reconcile exact final main, current CI/review and artifact identities after
 every change; rerun affected rows when code or bytes change. Commit results
 and evidence references before declaring M12 or its prerequisite milestones
-closed. Only the owner creates/pushes the tag or decides cleanup/retry after
-publication failure. D-TAG records the owner's 2026-12-06 tag authorization.
+closed. Only the owner authorizes the tag or decides cleanup/retry after
+publication failure; D-TAG records the 2026-12-06 authorization and its
+delegation of creating and pushing the tag to the supervising agent.
