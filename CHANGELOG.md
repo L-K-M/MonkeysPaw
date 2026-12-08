@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Changed
+
+- `scripts/build.sh --install` for Android names the attached devices when it
+  cannot choose one: several ready devices or an unknown `ANDROID_SERIAL` are
+  listed with their models, and the command to rerun with `ANDROID_SERIAL` is
+  printed.
+
 ## [1.0.0] - 2026-12-06
 
 ### Added

@@ -13,6 +13,11 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# adb devices -l lines, with the \n the fake adb's printf '%b' expands.
+ONE_DEVICE = "emulator-5554          device product:sdk_gphone64_arm64 model:Pixel_7_API_33 device:emu64xa transport_id:1"
+TWO_DEVICES = ONE_DEVICE + "\\nRFCN30ZXXXX           device product:o1sxeea model:SM_G991B device:o1s transport_id:2"
+UNAUTHORIZED = "RFCN30ZXXXX           unauthorized product:o1sxeea model:SM_G991B device:o1s transport_id:2"
+
 
 class BuildTests(unittest.TestCase):
     def setUp(self):
@@ -24,7 +29,7 @@ class BuildTests(unittest.TestCase):
         (self.root / "scripts").mkdir()
         (self.root / "packaging").mkdir()
         shutil.copy(ROOT / "scripts/build.sh", self.root / "scripts/build.sh")
-        for name in ("dirname", "basename", "rm", "mkdir", "mktemp", "mv", "sha256sum", "awk", "sed", "tail", "tr"):
+        for name in ("dirname", "basename", "rm", "mkdir", "mktemp", "mv", "sha256sum", "awk", "sed", "tail", "tr", "grep"):
             (self.bin / name).symlink_to(shutil.which(name))
         self.script(self.bin / "id", 'if [[ "$1" == -u ]]; then echo "${FAKE_UID:-1000}"; else exit 1; fi\n')
         (self.bin / "python3").symlink_to(sys.executable)
@@ -56,11 +61,11 @@ printf 'sudo %s\n' "$*" >> "$BUILD_CALLS"
         self.script(self.bin / "apt-get", "exit 0\n")
         sdk = self.root / "sdk"
         (sdk / "platform-tools").mkdir(parents=True)
-        self.script(sdk / "platform-tools/adb", '''
+        self.script(sdk / "platform-tools/adb", r'''
 printf 'adb %s\n' "$*" >> "$BUILD_CALLS"
-if [[ "$1" == get-state ]]; then
-  [[ "${FAKE_ADB_STATE:-device}" != none ]] || exit 1
-  echo "${FAKE_ADB_STATE:-device}"
+if [[ "$1" == devices ]]; then
+  printf 'List of devices attached\n'
+  printf '%b\n' "${FAKE_ADB_DEVICES-emulator-5554          device product:sdk_gphone64_arm64 model:Pixel_7_API_33 device:emu64xa transport_id:1}"
 fi
 ''')
         self.script(self.root / "scripts/check-version.py", "\n".join((
@@ -102,6 +107,7 @@ fi
                                  "DOCKER_CALLS": str(self.root / "docker-calls"),
                                  "ANDROID_HOME": str(sdk)}
         self.env.pop("ANDROID_SDK_ROOT", None)
+        self.env.pop("ANDROID_SERIAL", None)
 
     def script(self, path, body, shebang=True):
         path.write_text(("#!/bin/bash\nset -euo pipefail\n" if shebang else "") + body)
@@ -378,36 +384,75 @@ else:
         result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.calls(), [
-            "android", "adb get-state", "adb install -r dist/monkeyspaw-v0.2.0-rc-1.apk",
+            "android", "adb devices -l", "adb -s emulator-5554 install -r dist/monkeyspaw-v0.2.0-rc-1.apk",
         ])
         self.assertIn("install android: ok (adb)", result.stdout)
 
     def test_install_android_prefers_the_local_properties_sdk(self):
         sdk = self.root / "local sdk"
         (sdk / "platform-tools").mkdir(parents=True)
-        self.script(sdk / "platform-tools/adb", '''
-printf 'local-adb %s\n' "$1" >> "$BUILD_CALLS"
-[[ "$1" != get-state ]] || echo device
+        self.script(sdk / "platform-tools/adb", r'''
+printf 'local-adb %s\n' "$*" >> "$BUILD_CALLS"
+if [[ "$1" == devices ]]; then
+  printf 'List of devices attached\n'
+  printf '%b\n' "${FAKE_ADB_DEVICES:-emulator-5554          device product:sdk_gphone64_arm64 model:Pixel_7_API_33 device:emu64xa transport_id:1}"
+fi
 ''')
         (self.root / "android").mkdir()
         escaped = str(sdk).replace(":", "\\:")
         (self.root / "android/local.properties").write_bytes(f"sdk.dir = {escaped}\r\n".encode())
         result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls(), ["android", "local-adb get-state", "local-adb install"])
+        self.assertEqual(self.calls(), [
+            "android", "local-adb devices -l",
+            "local-adb -s emulator-5554 install -r dist/monkeyspaw-v0.2.0-rc-1.apk",
+        ])
 
         # An sdk.dir without platform-tools falls through to ANDROID_HOME.
         self.clear_calls()
         (sdk / "platform-tools/adb").unlink()
         result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(self.calls()[1], "adb get-state")
+        self.assertEqual(self.calls()[1], "adb devices -l")
+
+    def test_install_android_lists_several_ready_devices(self):
+        result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1", FAKE_ADB_DEVICES=TWO_DEVICES)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), ["android", "adb devices -l"])
+        self.assertIn("install android: FAILED (more than one device or emulator is attached", result.stdout)
+        self.assertIn("RFCN30ZXXXX", result.stderr)
+        self.assertIn("device product:o1sxeea model:SM_G991B", result.stderr)
+        self.assertIn("ANDROID_SERIAL=emulator-5554 scripts/build.sh --install", result.stderr)
+
+    def test_install_android_uses_android_serial(self):
+        result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1",
+                                FAKE_ADB_DEVICES=TWO_DEVICES, ANDROID_SERIAL="RFCN30ZXXXX")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), [
+            "android", "adb devices -l", "adb -s RFCN30ZXXXX install -r dist/monkeyspaw-v0.2.0-rc-1.apk",
+        ])
+
+    def test_install_android_rejects_an_unknown_android_serial(self):
+        result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1",
+                                FAKE_ADB_DEVICES=TWO_DEVICES, ANDROID_SERIAL="missing-serial")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), ["android", "adb devices -l"])
+        self.assertIn("install android: FAILED (ANDROID_SERIAL=missing-serial is not an attached", result.stdout)
+        self.assertIn("emulator-5554", result.stderr)
+
+    def test_install_android_lists_a_device_that_is_not_ready(self):
+        result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1", FAKE_ADB_DEVICES=UNAUTHORIZED)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(self.calls(), ["android", "adb devices -l"])
+        self.assertIn("install android: FAILED (no ready device or emulator", result.stdout)
+        self.assertIn("RFCN30ZXXXX", result.stderr)
+        self.assertIn("unauthorized product:o1sxeea model:SM_G991B", result.stderr)
 
     def test_install_failures_fail_the_run_after_every_build(self):
-        result = self.run_build("android", "deb", "--install", FAKE_ANDROID_AVAILABLE="1", FAKE_ADB_STATE="none")
+        result = self.run_build("android", "deb", "--install", FAKE_ANDROID_AVAILABLE="1", FAKE_ADB_DEVICES="")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertNotIn("adb install -r dist/monkeyspaw-v0.2.0-rc-1.apk", self.calls())
-        self.assertIn("install android: FAILED (no single ready device", result.stdout)
+        self.assertNotIn("install -r", "\n".join(self.calls()))
+        self.assertIn("install android: FAILED (no ready device or emulator", result.stdout)
         self.assertIn("install deb: ok (apt-get)", result.stdout)
 
         self.clear_calls()
