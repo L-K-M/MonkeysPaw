@@ -16,8 +16,9 @@
 #              deb      sudo apt-get install (needs sudo and apt-get)
 #              flatpak  flatpak install --user, only when deb is not targeted:
 #                       both routes share ch.lkmc.monkeyspaw, so one per user
-#              android  adb install -r on the one ready device (ANDROID_SERIAL
-#                       picks one); adb comes from the SDK, then PATH
+#              android  adb install -r on the one ready device; with several
+#                       attached it lists them and ANDROID_SERIAL picks one;
+#                       adb comes from the SDK, then PATH
 #              server-image  nothing; deploy the server with ./update.sh
 #   --no-open  do not open Finder after building or installing
 #   --help     print this header
@@ -227,15 +228,48 @@ android_adb() {
   command -v adb
 }
 
+# Prints adb's device listing under a heading, so a failed choice names the
+# devices instead of leaving the reader to run adb by hand.
+report_devices() {
+  local listing=$1 heading=$2
+  [[ -n "$listing" ]] || return 0
+  printf '!! %s\n' "$heading" >&2
+  printf '%s\n' "$listing" | sed 's/^/   /' >&2
+}
+
 install_android() {
-  local apk="dist/monkeyspaw-v$version.apk" adb state
+  local apk="dist/monkeyspaw-v$version.apk" adb listing ready_serials ready_count serial
   [[ -s "$apk" ]] || { reason="missing $apk"; return 1; }
   adb="$(android_adb)" || { reason='adb not found (install SDK platform-tools)'; return 1; }
 
-  # get-state fails unless exactly one device is attached or ANDROID_SERIAL names one.
-  state="$("$adb" get-state 2>/dev/null)" || { reason='no single ready device (connect one or set ANDROID_SERIAL)'; return 1; }
-  [[ "$state" == device ]] || { reason="device is $state, not ready"; return 1; }
-  "$adb" install -r "$apk" || { reason='adb install failed'; return 1; }
+  # Enumerate devices ourselves: adb get-state only reports that there are
+  # several, without naming them.
+  listing="$("$adb" devices -l | sed -e '1d' -e '/^[[:space:]]*$/d')" || { reason='adb devices failed'; return 1; }
+  ready_serials="$(printf '%s\n' "$listing" | awk '$2 == "device" { print $1 }')"
+  ready_count="$(printf '%s\n' "$ready_serials" | awk 'NF { n++ } END { print n + 0 }')"
+
+  if [[ -n "${ANDROID_SERIAL:-}" ]]; then
+    if ! printf '%s\n' "$ready_serials" | grep -qxF -- "$ANDROID_SERIAL"; then
+      reason="ANDROID_SERIAL=$ANDROID_SERIAL is not an attached, authorized device or emulator"
+      report_devices "$listing" 'adb devices -l reports:'
+      return 1
+    fi
+    serial="$ANDROID_SERIAL"
+  elif [[ "$ready_count" -eq 0 ]]; then
+    reason='no ready device or emulator (connect and authorize one)'
+    report_devices "$listing" 'Attached but not ready:'
+    return 1
+  elif [[ "$ready_count" -gt 1 ]]; then
+    reason='more than one device or emulator is attached (set ANDROID_SERIAL)'
+    report_devices "$listing" 'adb devices -l reports:'
+    printf '   Set ANDROID_SERIAL to choose one, for example:\n   ANDROID_SERIAL=%s scripts/build.sh --install\n' \
+      "$(printf '%s\n' "$ready_serials" | awk 'NR == 1')" >&2
+    return 1
+  else
+    serial="$ready_serials"
+  fi
+
+  "$adb" -s "$serial" install -r "$apk" || { reason='adb install failed'; return 1; }
 }
 
 results=()
