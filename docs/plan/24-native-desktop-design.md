@@ -220,6 +220,8 @@ libadwaita dependency):
   rows with icons, the preview and a footer of key hints; no button row.
   The picker and Library lists show folder headings (§11.8) as `GtkListBox`
   row headers, which keep row positions and keyboard navigation unchanged.
+  The picker keeps its results column at 232 pixels as the preview changes.
+  Arrow keys scroll the selected result into view without moving search focus.
 
 ### 24.7 Wish Card (macOS and Linux)
 
