@@ -432,6 +432,14 @@ fi
             "android", "adb devices -l", "adb -s RFCN30ZXXXX install -r dist/monkeyspaw-v0.2.0-rc-1.apk",
         ])
 
+    def test_install_android_accepts_first_serial_in_a_long_listing(self):
+        # An early grep match must not break a writer still filling the pipe.
+        devices = "\n".join(f"emulator-{i:06d} device" for i in range(5000))
+        result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1",
+                                FAKE_ADB_DEVICES=devices, ANDROID_SERIAL="emulator-000000")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("adb -s emulator-000000 install -r dist/monkeyspaw-v0.2.0-rc-1.apk", self.calls())
+
     def test_install_android_rejects_an_unknown_android_serial(self):
         result = self.run_build("android", "--install", FAKE_ANDROID_AVAILABLE="1",
                                 FAKE_ADB_DEVICES=TWO_DEVICES, ANDROID_SERIAL="missing-serial")

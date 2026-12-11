@@ -249,7 +249,7 @@ install_android() {
   ready_count="$(printf '%s\n' "$ready_serials" | awk 'NF { n++ } END { print n + 0 }')"
 
   if [[ -n "${ANDROID_SERIAL:-}" ]]; then
-    if ! printf '%s\n' "$ready_serials" | grep -qxF -- "$ANDROID_SERIAL"; then
+    if ! grep -qxF -- "$ANDROID_SERIAL" <<< "$ready_serials"; then
       reason="ANDROID_SERIAL=$ANDROID_SERIAL is not an attached, authorized device or emulator"
       report_devices "$listing" 'adb devices -l reports:'
       return 1
