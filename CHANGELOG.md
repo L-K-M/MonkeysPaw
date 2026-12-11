@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-11
+
+### Fixed
+
+- The Linux picker keeps the preview at a steady width when you switch
+  prompts. Up and Down scroll the selected prompt into view without
+  moving focus out of the search field.
+
 ### Changed
 
 - `scripts/build.sh --install` for Android names the attached devices when it
@@ -154,5 +162,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and backup/restore. This release preparation does not establish acceptance;
   see the [v1.0 sign-off ledger](docs/platform/m12-acceptance.md).
 
-[Unreleased]: https://github.com/L-K-M/MonkeysPaw/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/L-K-M/MonkeysPaw/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/L-K-M/MonkeysPaw/releases/tag/v1.0.1
 [1.0.0]: https://github.com/L-K-M/MonkeysPaw/releases/tag/v1.0.0
