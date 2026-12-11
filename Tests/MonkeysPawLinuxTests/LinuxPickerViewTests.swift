@@ -932,6 +932,57 @@ final class LinuxPickerViewTests: XCTestCase {
         for index in 0..<2 { XCTAssertNil(header(of: try row(in: list, at: index))) }
     }
 
+    func testPreviewWidthStaysFixedAcrossDifferentPromptTitles() throws {
+        try files.write(Data("---\ntitle: Edit\n---\nEdit this paragraph.".utf8), at: "a.md")
+        let title = "Review the changes and explain how they affect each supported platform"
+        try files.write(Data("---\ntitle: \(title)\n---\nReview this change.".utf8), at: "b.md")
+        try open()
+        let first = try widget("wish-card")
+        XCTAssertTrue(GTKTestSupport.spin { gtk_widget_get_width(first) > 0 })
+        let width = gtk_widget_get_width(first)
+
+        XCTAssertTrue(sendKey(GDK_KEY_Down))
+        XCTAssertEqual(environment.pickerModel.selectionIndex, 1)
+        let second = try widget("wish-card")
+        XCTAssertTrue(GTKTestSupport.spin { gtk_widget_get_width(second) > 0 })
+        XCTAssertEqual(gtk_widget_get_width(second), width)
+    }
+
+    func testArrowKeysKeepSelectedResultVisibleAndSearchFocused() throws {
+        for index in 0..<20 {
+            let folder = index < 10 ? "Work" : "Writing"
+            try files.write(Data("Review draft \(index).".utf8), at: "\(folder)/draft\(index).md")
+        }
+        try open()
+        let list = try widget("picker-results")
+        let scroll = try XCTUnwrap(gtk_widget_get_ancestor(list, gtk_scrolled_window_get_type()))
+        let query = try widget("picker-query")
+        let first = try row(in: list, at: 0)
+        let nextGroup = try row(in: list, at: 10)
+        let last = try row(in: list, at: 19)
+
+        func visible(_ row: GTK.Widget) -> Bool {
+            var bounds = graphene_rect_t()
+            guard gtk_widget_compute_bounds(row, scroll, &bounds) != 0 else { return false }
+            return bounds.size.height > 0 && bounds.origin.y >= 0
+                && bounds.origin.y + bounds.size.height <= Float(gtk_widget_get_height(scroll))
+        }
+
+        XCTAssertTrue(GTKTestSupport.spin { visible(first) })
+        XCTAssertFalse(visible(last))
+        for _ in 1...10 { XCTAssertTrue(sendKey(GDK_KEY_Down)) }
+        XCTAssertTrue(GTKTestSupport.spin { visible(nextGroup) })
+        for _ in 11...19 { XCTAssertTrue(sendKey(GDK_KEY_Down)) }
+        XCTAssertEqual(environment.pickerModel.selectionIndex, 19)
+        XCTAssertTrue(GTKTestSupport.spin { visible(last) })
+
+        for _ in 1..<20 { XCTAssertTrue(sendKey(GDK_KEY_Up)) }
+        XCTAssertEqual(environment.pickerModel.selectionIndex, 0)
+        XCTAssertTrue(GTKTestSupport.spin { visible(first) })
+        let focus = try XCTUnwrap(gtk_window_get_focus(mp_window(environment.panel.clipboardOwner)))
+        XCTAssertTrue(focus == query || gtk_widget_is_ancestor(focus, query) != 0)
+    }
+
     func testArrowNavigationCrossesAHeadingIntoTheNextPromptRow() throws {
         try files.write(Data("---\ntitle: Beta\ntags: [code]\n---\nBeta body".utf8), at: "work/b.md")
         try files.write(Data("---\ntitle: Gamma\n---\nGamma body".utf8), at: "work/c.md")

@@ -216,7 +216,10 @@ final class LinuxPanel: PanelWindow {
         let split = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12)!
         gtk_widget_set_vexpand(split, 1)
         stack = gtk_stack_new()!
-        gtk_widget_set_hexpand(stack, 1)
+        // Only the preview takes spare width. Sharing it with the list would
+        // move the divider whenever the card's natural width changes.
+        gtk_widget_set_hexpand(stack, 0)
+        gtk_widget_set_size_request(stack, Int32(WishCardStyle.resultsWidth), -1)
         let pickerPage = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8)!
         resultsList = gtk_list_box_new()!
         gtk_widget_set_name(resultsList, "picker-results")
@@ -270,8 +273,6 @@ final class LinuxPanel: PanelWindow {
         gtk_revealer_set_transition_type(mp_revealer(resultsRevealer), GTK_REVEALER_TRANSITION_TYPE_NONE)
         gtk_revealer_set_reveal_child(mp_revealer(resultsRevealer), 1)
         gtk_revealer_set_child(mp_revealer(resultsRevealer), stack)
-        // A fixed column keeps the panel at its size; titles ellipsize.
-        gtk_widget_set_size_request(stack, Int32(WishCardStyle.resultsWidth), -1)
         gtk_box_append(mp_box(split), resultsRevealer)
         proofStack = gtk_stack_new()!
         gtk_widget_set_name(proofStack, "picker-proof-stack")
@@ -582,7 +583,10 @@ final class LinuxPanel: PanelWindow {
             }
         }
         let row = picker.selectionIndex.flatMap { gtk_list_box_get_row_at_index(mp_list_box(resultsList), Int32($0)) }
-        gtk_list_box_select_row(mp_list_box(resultsList), row)
+        if row != gtk_list_box_get_selected_row(mp_list_box(resultsList)) {
+            gtk_list_box_select_row(mp_list_box(resultsList), row)
+            if let row { revealResult(row) }
+        }
         let noMatches = picker.noMatches
         gtk_widget_set_visible(noMatchesBox, picker.results.isEmpty ? 1 : 0)
         gtk_label_set_text(mp_label(noMatchesLabel), noMatches?.message ?? LinuxStrings.emptyLibrary)
@@ -593,6 +597,24 @@ final class LinuxPanel: PanelWindow {
         gtk_widget_set_visible(assistantButton, noMatches == nil ? 0 : 1)
         gtk_widget_set_visible(assistantHint, noMatches == nil ? 0 : 1)
         gtk_button_set_label(mp_button(folderButton), LinuxStrings.library)
+    }
+
+    /// Selection alone doesn't scroll a GtkListBox while search has focus.
+    /// Wait for newly built rows to have positions, including folder headers.
+    private func revealResult(_ row: UnsafeMutablePointer<GtkListBoxRow>) {
+        let widget = mp_row_widget(row)!
+        GTK.tick(widget) { [weak self] _ in
+            guard let self, !self.isDestroyed,
+                  gtk_list_box_get_selected_row(mp_list_box(self.resultsList)) == row,
+                  let adjustment = gtk_list_box_get_adjustment(mp_list_box(self.resultsList)) else { return false }
+            var frame = GtkAllocation()
+            gtk_widget_get_allocation(widget, &frame)
+            guard frame.height > 0 else { return true }
+
+            let top = gtk_list_box_row_get_index(row) == 0 ? 0 : frame.y
+            gtk_adjustment_clamp_page(adjustment, Double(top), Double(frame.y + frame.height))
+            return false
+        }
     }
 
     /// Menu items are real buttons so tests can find and activate them by name.
