@@ -94,14 +94,18 @@ Hotkey notes:
     it and rewrites `Exec` to `flatpak run`, which lets host keybindings
     cold-start the sandboxed app (verify in M1c).
   - The deb depends on `libglib2.0-bin`, which provides `gapplication`.
-- **GNOME login.** General offers **Start at login**, off by default. Only a
-  change by the user requests Background portal autostart, using
-  `monkeyspaw --gapplication-service` to stay hidden. The desktop owns the
-  login entry. Show its last confirmed response across restarts. A denial
-  or failed request leaves the previous choice visible with recovery guidance.
-- **Portal app identity.** Non-sandboxed portal calls take their app id from
-  the installed `ch.lkmc.monkeyspaw.desktop`. A mismatch stops the
-  permission store from persisting consent. Verify in M1c.
+- **GNOME login.** General offers **Start at login**, off by default. Use
+  `monkeyspaw --gapplication-service` to stay hidden. On explicit changes
+  the native app creates or removes its own GNOME-only XDG autostart entry
+  under the user's config directory. Preserve other or edited files.
+  Flatpak requests Background portal autostart and remembers its last
+  confirmed response. A failed request leaves the previous choice visible
+  with recovery guidance.
+- **Portal app identity.** Native GNOME queues a host Registry registration
+  with the installed `ch.lkmc.monkeyspaw.desktop` basename before any
+  portal calls on its connection. This lets launches outside a systemd
+  application unit reuse the same permissions where Registry is supported.
+  Flatpak supplies its own identity.
 - **Portal bindings.** The user chooses the keys. Settings shows the
   bindings from `ListShortcuts` and offers "Change in system settings"
   (`ConfigureShortcuts`, v2). A saved action from List is shown and rebound

@@ -86,6 +86,7 @@ enum PortalSignal: Equatable {
 /// No native values escape this boundary. LinuxEnvironment owns the connection
 /// for both session drivers; ordinary calls never acquire another connection.
 final class LinuxPortalTransport {
+    enum Identity { case automatic, registerHost }
     private enum ConnectionOwnership { case owned, shared }
     private enum RequestEnd { case response, aborted }
     private static let busName = "org.freedesktop.portal.Desktop"
@@ -182,6 +183,8 @@ final class LinuxPortalTransport {
     }
 
     private let busAddress: String?
+    private let identity: Identity
+    private var registrationSent = false
     private var connection: OpaquePointer?
     private var attempt: ConnectionAttempt?
     private var closedSignal: gulong = 0
@@ -192,8 +195,10 @@ final class LinuxPortalTransport {
     private var observers: [UUID: (PortalSignal) -> Void] = [:]
     private var isShutDown = false
 
-    init(busAddress: String? = ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"]) {
+    init(busAddress: String? = ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"],
+         identity: Identity = .automatic) {
         self.busAddress = busAddress
+        self.identity = identity
     }
 
     deinit { shutdown() }
@@ -336,6 +341,18 @@ final class LinuxPortalTransport {
         }
     }
 
+    /// Native GNOME can start us outside a recognizable systemd app unit.
+    /// Registry must precede even Properties.Get on this same connection.
+    /// Older portals lack Registry and still use their own identity lookup.
+    private func identifyHost(on connection: OpaquePointer) {
+        guard identity == .registerHost, !registrationSent else { return }
+        registrationSent = true
+        g_dbus_connection_call(connection, Self.busName, Self.desktopPath,
+            "org.freedesktop.host.portal.Registry", "Register",
+            PortalWire.arguments([.string(AppIdentity.linuxAppID), .dictionary([:])]),
+            nil, G_DBUS_CALL_FLAGS_NONE, -1, nil, nil, nil)
+    }
+
     private func start(_ work: Pending, on connection: OpaquePointer) {
         guard work.completion != nil, work.expectedHandle == nil else { return }
         guard ContinuousClock.now < work.deadline else { finish(work, .timedOut); return }
@@ -361,6 +378,7 @@ final class LinuxPortalTransport {
             })
 
         let callData = Unmanaged.passRetained(RequestBox(self, work)).toOpaque()
+        identifyHost(on: connection)
         g_dbus_connection_call(connection, Self.busName, Self.desktopPath, work.interface.rawValue,
             work.method, PortalWire.parameters(work.arguments, work.options, token: work.token),
             nil, G_DBUS_CALL_FLAGS_NONE, Self.remainingMilliseconds(work.deadline), work.cancellable,
@@ -405,6 +423,7 @@ final class LinuxPortalTransport {
         guard work.completion != nil, !work.started else { return }
         guard ContinuousClock.now < work.deadline else { finish(work, .failed(.timedOut)); return }
         work.started = true
+        if !work.call.isCleanup { identifyHost(on: connection) }
         g_dbus_connection_call(connection, Self.busName, work.call.path, work.call.interface,
             work.call.method, PortalWire.arguments(work.call.arguments), nil,
             work.call.isCleanup ? G_DBUS_CALL_FLAGS_NO_AUTO_START : G_DBUS_CALL_FLAGS_NONE,
@@ -422,6 +441,10 @@ final class LinuxPortalTransport {
                 if ContinuousClock.now >= box.work.deadline {
                     owner.finish(box.work, .failed(.timedOut))
                 } else if let error {
+                    // At login the first probe can precede any portal owner.
+                    if g_error_matches(error, g_dbus_error_quark(), Int32(G_DBUS_ERROR_SERVICE_UNKNOWN.rawValue)) != 0 {
+                        owner.registrationSent = false
+                    }
                     let failure: PortalRequestOutcome
                     if case .property = box.work.call,
                        g_error_matches(error, g_dbus_error_quark(), Int32(G_DBUS_ERROR_INVALID_ARGS.rawValue)) != 0 {
@@ -526,6 +549,7 @@ final class LinuxPortalTransport {
                 guard PortalWire.string(oldOwner)?.isEmpty == false else { return }
                 let box = Unmanaged<OwnerBox>.fromOpaque(data).takeUnretainedValue()
                 guard let owner = box.owner else { return }
+                owner.registrationSent = false
                 for work in Array(owner.pending.values) { owner.finish(work, .unavailable) }
                 for work in Array(owner.ordinary.values) { owner.finish(work, .failed(.unavailable)) }
                 owner.emit(.lost)
@@ -575,6 +599,7 @@ final class LinuxPortalTransport {
             work.subscription = 0
         }
         self.connection = nil
+        registrationSent = false
         Self.dispose(connection, ownership: busAddress == nil ? .shared : .owned)
     }
 

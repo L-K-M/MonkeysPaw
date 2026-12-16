@@ -53,6 +53,34 @@ final class LinuxDeliveryUpdateSettingsTests: XCTestCase {
         focus = nil
     }
 
+    func testNativeGnomeLoginUsesNamedEntryAndPreservesExternalChanges() throws {
+        let entry = tools.directory.appendingPathComponent("autostart/ch.lkmc.monkeyspaw.desktop")
+        let toggle = try control("settings-start-at-login", in: showSettings())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: entry.path))
+        gtk_check_button_set_active(mp_check_button(toggle), 1)
+        let contents = try String(contentsOf: entry, encoding: .utf8)
+        XCTAssertTrue(contents.contains("Exec=monkeyspaw --gapplication-service\n"))
+        XCTAssertTrue(contents.contains("OnlyShowIn=GNOME;\n"))
+        compose()
+        let restored = try control("settings-start-at-login", in: showSettings())
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(restored)), 1)
+        gtk_check_button_set_active(mp_check_button(restored), 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: entry.path))
+        gtk_check_button_set_active(mp_check_button(restored), 1)
+        let custom = contents + "Hidden=true\n"
+        try custom.write(to: entry, atomically: true, encoding: .utf8)
+        gtk_check_button_set_active(mp_check_button(restored), 0)
+        XCTAssertEqual(try String(contentsOf: entry, encoding: .utf8), custom)
+        compose()
+        let window = try showSettings()
+        let disabled = try control("settings-start-at-login", in: window)
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(disabled)), 0)
+        gtk_check_button_set_active(mp_check_button(disabled), 1)
+        XCTAssertFalse(text(try control("settings-start-at-login-error", in: window)).isEmpty)
+        XCTAssertEqual(try String(contentsOf: entry, encoding: .utf8), custom)
+        XCTAssertTrue(portal.calls.isEmpty)
+    }
+
     func testGnomeLoginUsesBackgroundPortalAndRemembersOnlyConfirmedChanges() throws {
         tools.environment["FLATPAK_ID"] = AppIdentity.linuxAppID
         compose()
@@ -92,6 +120,8 @@ final class LinuxDeliveryUpdateSettingsTests: XCTestCase {
         let disabled = try control("settings-start-at-login", in: showSettings())
         XCTAssertEqual(gtk_check_button_get_active(mp_check_button(disabled)), 0)
         XCTAssertEqual(portal.calls.count, 3)
+        XCTAssertTrue(portal.hostRegistrations.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: tools.directory.appendingPathComponent("autostart").path))
     }
 
     func testDefaultAutomaticAndExplicitChordLabelsAndSessionLimits() throws {

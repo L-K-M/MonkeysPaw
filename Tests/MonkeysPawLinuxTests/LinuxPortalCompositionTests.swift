@@ -67,6 +67,8 @@ final class LinuxPortalCompositionTests: XCTestCase {
         XCTAssertEqual(model.togglePicker.verification, .notStarted)
         let calls = portal.calls.filter { $0.method == "BindShortcuts" }
         XCTAssertEqual(calls.count, 2)
+        XCTAssertEqual(portal.hostRegistrations.map(\.appID), [AppIdentity.linuxAppID, AppIdentity.linuxAppID])
+        XCTAssertEqual(portal.hostRegistrations.map(\.sender), calls.map(\.sender))
         let bind = try XCTUnwrap(calls.last)
         let session = portal.text(bind, index: 0)
         XCTAssertNotEqual(session, first)
@@ -93,6 +95,7 @@ final class LinuxPortalCompositionTests: XCTestCase {
         XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .failed })
         restart()
         XCTAssertEqual(portal.calls.filter { $0.method == "BindShortcuts" }.count, 3)
+        XCTAssertTrue(portal.hostRegistrations.isEmpty)
         XCTAssertTrue(tools.arguments.isEmpty)
     }
 
@@ -123,6 +126,7 @@ final class LinuxPortalCompositionTests: XCTestCase {
         XCTAssertTrue(GTKTestSupport.spin(until: { self.row(.hotkey)?.registration?.status == .registered },
                                          timeout: .seconds(5)))
         XCTAssertEqual(portal.calls.filter { $0.method == "BindShortcuts" }.count, 2)
+        XCTAssertEqual(portal.hostRegistrations.last?.sender, portal.calls.last?.sender)
     }
 
     func testServiceStartupOnlyProbesAndSetupOwnsConsentAndVerification() throws {

@@ -8,11 +8,13 @@ route per user: both use `ch.lkmc.monkeyspaw`. Read the default-on
 ## Start at login
 
 To use your shortcuts as soon as you sign in, enable **Settings → General →
-Start at login**. Monkey's Paw asks GNOME to start it in the background,
-with the picker hidden. This is optional for both native and Flatpak installs.
-The checkbox shows the last change GNOME confirmed. If you changed permissions
-outside the app, check GNOME's background permissions and toggle the setting
-again.
+Start at login**. GNOME starts Monkey's Paw in the background with the
+picker hidden. This is optional for both native and Flatpak installs.
+
+The native app manages its own GNOME startup entry and leaves manual
+entries alone. In Flatpak, the checkbox shows the last change GNOME
+confirmed. If you changed permissions outside the app, check GNOME's
+background permissions and toggle the setting again.
 
 ## Set your shortcuts
 

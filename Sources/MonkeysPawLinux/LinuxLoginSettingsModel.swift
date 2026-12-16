@@ -1,5 +1,5 @@
 #if os(Linux)
-enum LoginChangeResult { case confirmed, unsaved, failed }
+enum LoginChangeResult { case confirmed, unsaved, conflict, failed }
 
 /// The Background portal reports the login setting only when changing it.
 /// Keep the last confirmed value if the request fails or the user cancels.
@@ -28,6 +28,7 @@ final class LinuxLoginSettingsModel {
             case .unsaved:
                 self.enabled = requested
                 self.error = LinuxSettingsStrings.loginUnsaved
+            case .conflict: self.error = LinuxSettingsStrings.loginConflict
             case .failed: self.error = LinuxSettingsStrings.loginFailed
             }
             self.onChange?()

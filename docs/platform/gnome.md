@@ -33,7 +33,9 @@ capabilities, rather than inferring them from the GNOME version.
 - [ ] Enable Start at login in Settings → General. Sign out and back in.
   Confirm one background process with no picker and test a saved shortcut.
   Disable the setting and repeat the login to confirm the process stays off.
-  Cancel a background request and check the last confirmed value remains.
+  In Flatpak, cancel a background request and check the last confirmed
+  value remains. On native, confirm the entry in the XDG autostart folder
+  is named `ch.lkmc.monkeyspaw.desktop` and external edits survive.
 - [ ] With an untouched M1b fallback row, confirm only its list entry is
   retired on the explicit Setup action; its fields and foreign rows survive.
   With an edited row or a foreign row invoking our toggle, confirm the app

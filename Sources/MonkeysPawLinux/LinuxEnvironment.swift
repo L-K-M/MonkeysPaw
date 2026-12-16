@@ -533,9 +533,10 @@ final class LinuxEnvironment {
         self.focusTracker = focusTracker
         paths = LinuxPaths(environment: environment)
         firstRun = LinuxFirstRunState(paths: paths)
-        portal = LinuxPortalTransport(busAddress: environment["DBUS_SESSION_BUS_ADDRESS"])
-        let portalWindow = PortalWindow(application: application)
         let desktop = session.currentSession()
+        portal = LinuxPortalTransport(busAddress: environment["DBUS_SESSION_BUS_ADDRESS"],
+            identity: desktop == .gnomeWayland || desktop == .gnomeX11 ? .registerHost : .automatic)
+        let portalWindow = PortalWindow(application: application)
         gnomeStartup = GnomeStartup(session: desktop, paths: paths, log: log,
             transport: portal, parent: portalWindow.parent)
         remoteDesktop = RemoteDesktopPasteInjector(transport: portal,

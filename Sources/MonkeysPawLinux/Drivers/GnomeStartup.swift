@@ -2,8 +2,8 @@
 import Foundation
 import MonkeysPawCore
 
-/// GNOME owns the keys and the login entry. These private markers remember
-/// which requests it accepted, independently for native and Flatpak installs.
+/// GNOME owns the keys. Only Flatpak needs to remember the last confirmed
+/// login choice, because it cannot inspect the host's autostart directory.
 final class GnomeStartup {
     private enum Marker: String {
         case login = "start-at-login"
@@ -11,6 +11,7 @@ final class GnomeStartup {
     }
 
     private let files: FileStore
+    private let nativeLogin: FileStore?
     private let log: LogSink
     private let transport: LinuxPortalTransport
     private let parent: PortalParentProvider
@@ -18,7 +19,10 @@ final class GnomeStartup {
     init?(session: DesktopSession, paths: LinuxPaths, log: LogSink,
           transport: LinuxPortalTransport, parent: @escaping PortalParentProvider) {
         switch session {
-        case .gnomeWayland, .gnomeX11, .flatpak(.gnomeWayland), .flatpak(.gnomeX11): break
+        case .gnomeWayland, .gnomeX11:
+            do { nativeLogin = try RootedFileStore(root: paths.autostartDirectory) }
+            catch { nativeLogin = UnavailableFileStore() }
+        case .flatpak(.gnomeWayland), .flatpak(.gnomeX11): nativeLogin = nil
         default: return nil
         }
         do { files = try RootedFileStore(root: paths.dataDirectory) }
@@ -29,7 +33,36 @@ final class GnomeStartup {
     }
 
     var restoresShortcuts: Bool { marked(.shortcuts) }
-    var startsAtLogin: Bool { marked(.login) }
+    var startsAtLogin: Bool {
+        guard let nativeLogin else { return marked(.login) }
+        return (try? nativeLogin.read(at: Self.entryName)) == Self.entry
+    }
+
+    // A D-Bus launch can lack a systemd app unit. Older portals then create
+    // an anonymous ".desktop" entry even when they report success.
+    private static let entryName = AppIdentity.linuxAppID + ".desktop"
+    private static let entry = Data("""
+        [Desktop Entry]
+        Type=Application
+        Name=\(AppIdentity.displayName)
+        TryExec=\(AppIdentity.binaryName)
+        Exec=\(AppIdentity.binaryName) --gapplication-service
+        OnlyShowIn=GNOME;
+
+        """.utf8)
+
+    private func changeNativeLogin(_ store: FileStore, enabled: Bool) -> LoginChangeResult {
+        do {
+            if try store.stamp(at: Self.entryName) == nil {
+                if enabled { try store.create(Self.entry, at: Self.entryName) }
+            } else {
+                // Leave existing manual entries and external edits intact.
+                guard try store.read(at: Self.entryName) == Self.entry else { return .conflict }
+                if !enabled { try store.delete(at: Self.entryName) }
+            }
+            return .confirmed
+        } catch { return .failed }
+    }
 
     func rememberShortcuts(_ enabled: Bool) {
         if !save(.shortcuts, enabled: enabled) {
@@ -56,6 +89,10 @@ final class GnomeStartup {
     }
 
     func changeLogin(_ enabled: Bool, done: @escaping (LoginChangeResult) -> Void) {
+        if let nativeLogin {
+            done(changeNativeLogin(nativeLogin, enabled: enabled))
+            return
+        }
         parent { [weak self] lease in
             guard let self else { lease.close(); return }
             self.transport.request(interface: .background, method: "RequestBackground",
