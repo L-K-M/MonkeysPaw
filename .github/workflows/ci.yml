@@ -63,7 +63,11 @@ jobs:
     if: needs.changes.outputs.core-linux == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: swift:6.4-noble
+    # Job containers are pulled before any step runs. Use the last tested
+    # Swift 6.4 Noble image from the public cache, with the same digest on
+    # Docker Hub for reruns in case the cache evicts it.
+    container: &swift-noble
+      image: ${{ github.run_attempt == 1 && 'mirror.gcr.io/library' || 'docker.io/library' }}/swift@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
     # This is the portability gate: Core must build without Apple or GTK APIs.
     steps:
       # Immutable action SHAs prevent a mutable tag from changing executed code.
@@ -103,7 +107,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Budget the full suite plus required unprivileged and X11 checks.
     timeout-minutes: 30
-    container: swift:6.4-noble
+    container: *swift-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -195,7 +199,7 @@ jobs:
     if: needs.changes.outputs.deb == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: swift:6.4-noble
+    container: *swift-noble
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     defaults:
@@ -629,6 +633,23 @@ jobs:
     permissions:
       contents: read
     steps:
+      # The three server builds use Docker directly on fresh hosted runners.
+      # Let the daemon fall back to Docker Hub on a cache miss.
+      - &docker-mirror
+        name: Prefer the public Docker Hub mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          config=/etc/docker/daemon.json
+          umask 077
+          sudo mkdir -p /etc/docker
+          if sudo test -s "$config"; then
+            sudo cat "$config"
+          else
+            echo '{}'
+          fi | jq '."registry-mirrors" |= ["https://mirror.gcr.io"] + (. // [])' > "$RUNNER_TEMP/daemon.json"
+          sudo install -m 600 "$RUNNER_TEMP/daemon.json" "$config"
+          sudo systemctl restart docker
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -878,7 +899,7 @@ jobs:
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: swift:6.4-noble
+    container: *swift-noble
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -902,6 +923,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - *docker-mirror
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -979,6 +1001,7 @@ jobs:
       COMPOSE_PROFILES: ""
       MONKEYSPAW_PROXY_NETWORK: monkeyspaw-compose-proxy-smoke
     steps:
+      - *docker-mirror
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
