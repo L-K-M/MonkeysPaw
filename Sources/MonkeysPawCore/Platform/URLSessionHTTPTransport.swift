@@ -3,11 +3,23 @@ import Foundation
 import FoundationNetworking
 #endif
 
-/// The portable networking driver allowed in Core by §19 B1. Each operation
-/// owns an ephemeral session with credentials, cookies and caching disabled.
+/// The portable networking driver allowed in Core by §19 B1. Ephemeral
+/// sessions have credentials, cookies and caching disabled.
 /// Services consume it only through HTTPTransporting.
 public struct URLSessionHTTPTransport: HTTPTransporting {
-    public init() {}
+    private let sharedSession: URLSession?
+
+    public init() { sharedSession = nil }
+
+    #if os(Linux)
+    // With newer libcurl, destroying a TLS session can abort the resident
+    // app after its startup check (swift-corelibs-foundation#5491). Keep
+    // one pool for public release checks only, isolated from providers and sync.
+    public static let updateChecks = URLSessionHTTPTransport(
+        session: HTTPTransfer.makeSession(delegate: UpdateSessionDelegate(), timeout: Limits.httpSessionTimeoutFloor))
+
+    private init(session: URLSession) { sharedSession = session }
+    #endif
 
     public func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         let url = try Self.validatedURL(request)
@@ -15,7 +27,7 @@ public struct URLSessionHTTPTransport: HTTPTransporting {
 
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                transfer.start(request, url: url, continuation: continuation)
+                transfer.start(request, url: url, sharedSession: sharedSession, continuation: continuation)
             }
         } onCancel: {
             transfer.finish(.failure(.cancelled))
@@ -56,6 +68,34 @@ public struct URLSessionHTTPTransport: HTTPTransporting {
     }
 }
 
+#if os(Linux)
+/// Corelibs delivers data and completion to the session delegate. The task
+/// retains its transfer until completion, even after cancellation or timeout.
+private final class UpdateSessionDelegate: NSObject, URLSessionDataDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let transfer = task.delegate as? HTTPTransfer else { completionHandler(nil); return }
+        transfer.urlSession(session, task: task, willPerformHTTPRedirection: response,
+                            newRequest: request, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let transfer = dataTask.delegate as? HTTPTransfer else { completionHandler(.cancel); return }
+        transfer.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        (dataTask.delegate as? HTTPTransfer)?.urlSession(session, dataTask: dataTask, didReceive: data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        (task.delegate as? HTTPTransfer)?.urlSession(session, task: task, didCompleteWithError: error)
+    }
+}
+#endif
+
 final class HTTPTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let cap: Int
     private let deadline: ContinuousClock.Instant
@@ -75,7 +115,23 @@ final class HTTPTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         self.deadline = deadline
     }
 
-    func start(_ request: HTTPRequest, url: URL, continuation: CheckedContinuation<HTTPResponse, Error>) {
+    fileprivate static func makeSession(delegate: URLSessionDelegate, timeout: TimeInterval) -> URLSession {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.httpCookieAcceptPolicy = .never
+        configuration.httpCookieStorage = nil
+        configuration.urlCache = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.urlCredentialStorage = nil
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        return URLSession(configuration: configuration, delegate: delegate, delegateQueue: queue)
+    }
+
+    func start(_ request: HTTPRequest, url: URL, sharedSession: URLSession? = nil,
+               continuation: CheckedContinuation<HTTPResponse, Error>) {
         lock.lock()
         if let result {
             lock.unlock()
@@ -89,20 +145,11 @@ final class HTTPTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable 
             return
         }
 
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieAcceptPolicy = .never
-        configuration.httpCookieStorage = nil
-        configuration.urlCache = nil
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.urlCredentialStorage = nil
         let remaining = ContinuousClock.now.duration(to: deadline).components
         let seconds = Double(remaining.seconds) + Double(remaining.attoseconds) / 1e18
         // Linux rounds platform timeouts to whole seconds and resets the idle
         // timer on receipt. The separate ContinuousClock sleeper owns expiry.
         let timeout = max(Limits.httpSessionTimeoutFloor, ceil(seconds) + 1)
-        configuration.timeoutIntervalForRequest = timeout
-        configuration.timeoutIntervalForResource = timeout
 
         var urlRequest = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
                                     timeoutInterval: timeout)
@@ -110,11 +157,15 @@ final class HTTPTransfer: NSObject, URLSessionDataDelegate, @unchecked Sendable 
         urlRequest.allHTTPHeaderFields = request.headers
         urlRequest.httpBody = request.body
         urlRequest.httpShouldHandleCookies = false
-        let queue = OperationQueue()
-        queue.maxConcurrentOperationCount = 1
-        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
-        let task = session.dataTask(with: urlRequest)
-        self.session = session
+        let task: URLSessionDataTask
+        if let sharedSession {
+            task = sharedSession.dataTask(with: urlRequest)
+            task.delegate = self
+        } else {
+            let session = Self.makeSession(delegate: self, timeout: timeout)
+            task = session.dataTask(with: urlRequest)
+            self.session = session
+        }
         self.task = task
         deadlineTask = Task { [weak self, deadline] in
             do { try await ContinuousClock().sleep(until: deadline) }

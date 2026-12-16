@@ -66,6 +66,11 @@ Rollout by milestone:
 - **Desktop update checks (M7, §21 G16/G17).** All desktop installs,
   including betas, check only the stable GitHub `releases/latest` endpoint
   through the shared `HTTPTransporting` default Assistant policy (§12).
+  On Linux only, keep a dedicated ephemeral session for public update
+  checks for the process lifetime. Tearing down a TLS connection pool
+  after the startup check can abort the resident app with newer libcurl.
+  Never share this session with providers or sync. Each task still owns
+  its deadline, response cap, redirect refusal and cancellation.
   Compare strict `vX.Y.Z[-prerelease]` tags with the full installed version:
   numeric prerelease identifiers sort numerically, and a stable release
   sorts above its same-core beta. Ignore drafts/prereleases and all response

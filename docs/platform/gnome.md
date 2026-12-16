@@ -32,6 +32,9 @@ capabilities, rather than inferring them from the GNOME version.
   session closure on quit. Clear both keys and confirm relaunch stays quiet.
 - [ ] Enable Start at login in Settings → General. Sign out and back in.
   Confirm one background process with no picker and test a saved shortcut.
+  On a versioned install with an automatic update check due, wait for
+  the check to finish, then open the picker again. Verify the D-Bus
+  owner is unchanged, especially with Flatpak or libcurl 8.11 and later.
   Disable the setting and repeat the login to confirm the process stays off.
   In Flatpak, cancel a background request and check the last confirmed
   value remains. On native, confirm the entry in the XDG autostart folder

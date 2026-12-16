@@ -12,6 +12,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - On GNOME, you can enable **Start at login** in Settings → General.
   Set up your shortcuts once after upgrading. Monkey's Paw reconnects to
   them on subsequent launches and shows existing native custom bindings.
+- Fixed a crash after the automatic update check that could stop the
+  background app shortly after login on systems with newer libcurl.
 
 ## [1.0.1] - 2026-12-11
 

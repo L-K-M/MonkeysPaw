@@ -352,7 +352,8 @@ final class LinuxEnvironment {
     private var updateSettingsObserver: UUID?
     private(set) lazy var updateService: UpdateService = {
         if !settingsModel.allowsAutomaticUpdateChecks { updateScheduler.suspend() }
-        let service = UpdateService(transport: assistantTransport, currentVersion: updateVersion,
+        let service = UpdateService(transport: suppliedAssistantTransport ?? URLSessionHTTPTransport.updateChecks,
+            currentVersion: updateVersion,
             settings: settings, stateStore: UpdateStateStore(files: dataFiles), clock: clock,
             scheduler: updateScheduler, mainThread: mainThread,
             releasePage: suppliedReleasePage ?? GTKReleasePageOpener())
