@@ -11,6 +11,10 @@ on:
         description: Run every job for reusable callers, including release PR dry runs
         type: boolean
         default: true
+    outputs:
+      swift-image:
+        description: Swift image used for this build and its release package
+        value: ${{ jobs.changes.outputs.swift-image }}
 
 # Least privilege: builds and tests only need to read repository contents.
 permissions:
@@ -30,6 +34,7 @@ jobs:
     permissions:
       contents: read
     outputs:
+      swift-image: ${{ steps.swift.outputs.image }}
       core-linux: ${{ steps.select.outputs.core-linux }}
       linux-app: ${{ steps.select.outputs.linux-app }}
       deb: ${{ steps.select.outputs.deb }}
@@ -56,6 +61,18 @@ jobs:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 scripts/ci-changes.py
+      # Job containers are pulled before their own steps can run. Resolve
+      # Swift 6.4 Noble once and reuse the same source on failed-job retries.
+      - name: Select the Swift job image
+        id: swift
+        run: |
+          digest=sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
+          registry=docker.io
+          if curl -fsSI --max-time 10 -H 'Accept: application/vnd.oci.image.index.v1+json' \
+              "https://mirror.gcr.io/v2/library/swift/manifests/$digest" -o /dev/null; then
+            registry=mirror.gcr.io
+          fi
+          echo "image=$registry/library/swift@$digest" >> "$GITHUB_OUTPUT"
 
   core-linux:
     name: Core on Linux
@@ -63,11 +80,7 @@ jobs:
     if: needs.changes.outputs.core-linux == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    # Job containers are pulled before any step runs. Use the last tested
-    # Swift 6.4 Noble image from the public cache, with the same digest on
-    # Docker Hub for reruns in case the cache evicts it.
-    container: &swift-noble
-      image: ${{ github.run_attempt == 1 && 'mirror.gcr.io/library' || 'docker.io/library' }}/swift@sha256:2bc2056cd84d930f86b8a292858f7696b0e469e95d06cd74f4a542666dd32222
+    container: ${{ needs.changes.outputs.swift-image }}
     # This is the portability gate: Core must build without Apple or GTK APIs.
     steps:
       # Immutable action SHAs prevent a mutable tag from changing executed code.
@@ -107,7 +120,7 @@ jobs:
     runs-on: ubuntu-24.04
     # Budget the full suite plus required unprivileged and X11 checks.
     timeout-minutes: 30
-    container: *swift-noble
+    container: ${{ needs.changes.outputs.swift-image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -199,7 +212,7 @@ jobs:
     if: needs.changes.outputs.deb == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: *swift-noble
+    container: ${{ needs.changes.outputs.swift-image }}
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     defaults:
@@ -899,7 +912,7 @@ jobs:
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    container: *swift-noble
+    container: ${{ needs.changes.outputs.swift-image }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
