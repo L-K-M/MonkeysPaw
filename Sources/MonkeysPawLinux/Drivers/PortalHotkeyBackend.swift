@@ -25,6 +25,8 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
     private let fallback: LinuxHotkeyBackend
     private let installer: GnomeKeybindingInstaller
     private let migration: Migration
+    private let startup: GnomeStartup?
+    private var restoring = false
     private let mainThread: MainThread
     private let parent: PortalParentProvider
     private let worker = DispatchQueue(label: "ch.lkmc.monkeyspaw.portal-migration")
@@ -97,7 +99,9 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
 
     init(transport: LinuxPortalTransport, fallback: LinuxHotkeyBackend,
          runner: LinuxToolRunner, migration: Migration, mainThread: MainThread,
+         startup: GnomeStartup? = nil,
          parent: @escaping PortalParentProvider) {
+        self.startup = startup
         self.transport = transport
         self.fallback = fallback
         installer = GnomeKeybindingInstaller(runner: runner)
@@ -128,7 +132,7 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
             status: accelerator == nil ? .unbound : .needsAction,
             detail: accelerator == nil ? SetupStrings.unboundShortcut : LinuxStrings.shortcutAllow)
         switch selection {
-        case .probing where self.onFire.count == 1: probe()
+        case .probing where self.onFire.count == 1: probe(.startup)
         case .fallback: registerFallback(action)
         case .portal(let version) where isAttached && sessionActions.contains(action):
             apply(sessionShortcuts, version: version)
@@ -151,8 +155,9 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
         onChange?()
     }
 
-    /// Probing never binds, creates sessions or reads/writes gsettings.
-    private func probe(done: (() -> Void)? = nil) {
+    private enum Probe { case startup, loginRetry, configuration }
+
+    private func probe(_ purpose: Probe = .configuration, done: (() -> Void)? = nil) {
         guard selection != .stopped else { done?(); return }
         revision += 1
         let revision = revision
@@ -165,6 +170,16 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
                     self.selection = .portal(version)
                     self.offerRegistration()
                 case .property, .failed(.unavailable), .failed(.busFailure), .failed(.timedOut):
+                    // At login the session bus can precede the desktop portal.
+                    // Retry discovery once, never a consent or Bind request.
+                    if purpose == .startup, result != .property(0), self.startup?.restoresShortcuts == true {
+                        self.update(.needsAction, LinuxStrings.restoringShortcuts, configuration: .unavailable)
+                        GTK.after(Limits.portalCallTimeout.timeInterval) { [weak self] in
+                            guard let self, self.revision == revision, self.selection == .probing else { return }
+                            self.probe(.loginRetry)
+                        }
+                        return
+                    }
                     self.selection = .fallback
                     self.registerFallback()
                 default:
@@ -172,12 +187,34 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
                     self.update(.failed, LinuxStrings.shortcutSessionLost)
                 }
                 guard self.revision == revision, self.selection != .stopped else { return }
+                if purpose != .configuration, self.currentRegistration.status != .failed {
+                    self.restoreGnomeShortcuts()
+                }
                 done?()
             })
     }
 
     private func registerFallback() {
         for action in HotkeyAction.allCases where onFire[action] != nil { registerFallback(action) }
+    }
+
+    /// The initial capability probe completes after ShortcutService declares
+    /// both actions. Never replay a partial catalogue or start a second Bind.
+    private func restoreGnomeShortcuts() {
+        if selection == .fallback, migration == .gnomeHost, let gnome = fallback as? GnomeKeybindingBackend {
+            gnome.restoreBindings { [weak self] action in
+                guard let self, self.selection == .fallback else { return }
+                self.onFire[action]?()
+            }
+            return
+        }
+        guard case .portal(let version) = selection, !configuring, !isAttached,
+              onFire.count == HotkeyAction.allCases.count, startup?.restoresShortcuts == true else { return }
+        restoring = true
+        configuring = true
+        update(.needsAction, LinuxStrings.restoringShortcuts, configuration: .unavailable)
+        guard restoring, configuring else { return }
+        migrate(deadline: ContinuousClock.now.advanced(by: Limits.portalConsentTimeout), version: version)
     }
 
     private func registerFallback(_ action: HotkeyAction) {
@@ -287,8 +324,9 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
     private func migrate(deadline: ContinuousClock.Instant, version: UInt32) {
         guard migration == .gnomeHost else { create(deadline: deadline, version: version); return }
         let revision = revision
+        let mode: GnomeKeybindingInstaller.PortalPreparation = restoring ? .inspect : .migrate
         worker.async {
-            let migration = self.installer.prepareForPortal(deadline: deadline)
+            let migration = self.installer.prepareForPortal(mode, deadline: deadline)
             self.mainThread.run {
                 guard self.revision == revision, self.configuring else { return }
                 switch migration {
@@ -353,10 +391,12 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
             guard !removedActions.contains(action), onFire[action] != nil || saved != nil else { continue }
             var properties = ["description": action == .togglePicker ? "Open Monkey's Paw" : "Repeat last prompt"]
             if let saved {
-                if let description = saved.properties["trigger_description"], !description.isEmpty, onFire[action] != nil {
+                if !restoring, let description = saved.properties["trigger_description"], !description.isEmpty, onFire[action] != nil {
                     update(action, .needsAction, "Previously selected: " + description + ". " + LinuxStrings.shortcutAllow)
                 }
-            } else if let accelerator = accelerators[action] {
+            } else if !restoring, let accelerator = accelerators[action] {
+                // GNOME can list nothing before Bind even for saved actions.
+                // Only initial Setup may suggest keys for a missing action.
                 guard let trigger = Self.trigger(accelerator) else { failed(.invalidArguments); return }
                 properties["preferred_trigger"] = trigger
             }
@@ -393,6 +433,7 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
     }
 
     private func failed(_ result: PortalRequestOutcome) {
+        if result == .cancelled || result == .denied { startup?.rememberShortcuts(false) }
         let detail = result == .cancelled || result == .denied
             ? LinuxStrings.shortcutCancelled : LinuxStrings.shortcutSessionLost
         let interactionStarted = bindAttempted
@@ -418,6 +459,9 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
             update(action, bound ? .registered : .unbound, bound ? trigger! : SetupStrings.unboundShortcut,
                    configuration: version >= 2 ? .systemSettings : nil)
             if !bound { invalidateToken(action) }
+        }
+        if hasCompleteCatalogue {
+            startup?.rememberShortcuts(registrations.values.contains { $0.status == .registered })
         }
         onChange?()
     }
@@ -562,6 +606,7 @@ final class PortalHotkeyBackend: LinuxHotkeyBackend {
     }
 
     private func completeConfiguration() {
+        restoring = false
         configuring = false
         if watchdog != 0 { g_source_remove(watchdog); watchdog = 0 }
         parentLease?.close()

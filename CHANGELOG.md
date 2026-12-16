@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Linux
+
+- On GNOME, you can enable **Start at login** in Settings → General.
+  Set up your shortcuts once after upgrading. Monkey's Paw reconnects to
+  them on subsequent launches and shows existing native custom bindings.
+
 ## [1.0.1] - 2026-12-11
 
 ### Fixed

@@ -45,6 +45,86 @@ final class LinuxPortalCompositionTests: XCTestCase {
         XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration != nil && self.portal.propertyCalls.count >= 3 })
     }
 
+    private func restart() {
+        let probes = portal.propertyCalls.count
+        environment.shutdown()
+        environment = LinuxEnvironment(application: application, environment: tools.environment)
+        start()
+        XCTAssertTrue(GTKTestSupport.spin { self.portal.propertyCalls.count >= probes + 3 })
+    }
+
+    func testGnomeRestoresPortalActionsAfterRestartEvenWhenListIsEmpty() throws {
+        // GNOME may only return the user's saved triggers in the Bind reply.
+        portal.boundShortcuts = "[('toggle', {'trigger_description': <'Super+P'>}), ('repeat', {'trigger_description': <'Alt+R'>})]"
+        start()
+        environment.setupModel.fix(.hotkey)
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
+        let first = try XCTUnwrap(portal.sessionOwners.keys.first)
+        restart()
+        let model = environment.shortcutsSettingsModel
+        XCTAssertTrue(GTKTestSupport.spin { model.repeatLast.binding == .reported("Alt+R") })
+        XCTAssertEqual(model.togglePicker.binding, .reported("Super+P"))
+        XCTAssertEqual(model.togglePicker.verification, .notStarted)
+        let calls = portal.calls.filter { $0.method == "BindShortcuts" }
+        XCTAssertEqual(calls.count, 2)
+        let bind = try XCTUnwrap(calls.last)
+        let session = portal.text(bind, index: 0)
+        XCTAssertNotEqual(session, first)
+        XCTAssertEqual(portal.shortcuts(bind).map(\.id), ["toggle", "repeat"])
+        XCTAssertTrue(portal.shortcuts(bind).allSatisfy { $0.properties["preferred_trigger"] == nil })
+        XCTAssertFalse(tools.arguments.contains { $0.first == "set" })
+        model.beginVerification(.togglePicker)
+        XCTAssertTrue(GTKTestSupport.spin { model.togglePicker.verification == .waiting })
+        portal.emit(member: "Activated", body: "(objectpath '\(session)', 'toggle', uint64 1, @a{sv} {})")
+        XCTAssertTrue(GTKTestSupport.spin { model.togglePicker.verification == .verified })
+    }
+
+    func testGnomeFlatpakRestoresOnlyAfterGrantAndStopsAfterDenial() {
+        tools.environment["FLATPAK_ID"] = AppIdentity.linuxAppID
+        restart()
+        XCTAssertTrue(portal.calls.isEmpty)
+        environment.setupModel.fix(.hotkey)
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
+        restart()
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
+        XCTAssertTrue(GTKTestSupport.spin { self.environment.shortcutsSettingsModel.repeatLast.registrationStatus == .unbound })
+        portal.responses["BindShortcuts"] = "(uint32 2, @a{sv} {})"
+        restart()
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .failed })
+        restart()
+        XCTAssertEqual(portal.calls.filter { $0.method == "BindShortcuts" }.count, 3)
+        XCTAssertTrue(tools.arguments.isEmpty)
+    }
+
+    func testGnomeRestartLeavesNewCustomBindingAlone() {
+        start()
+        environment.setupModel.fix(.hotkey)
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
+        tools.environment["FAKE_BINDINGS"] = "['/custom0/']"
+        tools.environment["FAKE_NAME"] = "\"Monkey's Paw: toggle\""
+        restart()
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.detail == LinuxStrings.shortcutMigrationBlocked })
+        XCTAssertFalse(tools.arguments.contains { $0.first == "set" })
+        XCTAssertEqual(portal.calls.filter { $0.method == "CreateSession" }.count, 1)
+    }
+
+    func testGnomeLoginRestoresWhenPortalStartsLate() throws {
+        start()
+        environment.setupModel.fix(.hotkey)
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
+        environment.shutdown()
+        portal.dropName()
+        environment = LinuxEnvironment(application: application, environment: tools.environment)
+        environment.start()
+        // Simulate the session bus accepting connections before GNOME has
+        // finished starting the desktop portal.
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.portal)?.status == .needsAction(fix: LinuxStrings.portalUnavailable) })
+        try portal.ownName()
+        XCTAssertTrue(GTKTestSupport.spin(until: { self.row(.hotkey)?.registration?.status == .registered },
+                                         timeout: .seconds(5)))
+        XCTAssertEqual(portal.calls.filter { $0.method == "BindShortcuts" }.count, 2)
+    }
+
     func testServiceStartupOnlyProbesAndSetupOwnsConsentAndVerification() throws {
         start()
         XCTAssertTrue(portal.calls.isEmpty)
@@ -138,10 +218,30 @@ final class LinuxPortalCompositionTests: XCTestCase {
         portal.versions[PortalInterface.globalShortcuts.rawValue] = 0
         start()
         XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.mechanism == .gnomeCustomKeybinding })
-        XCTAssertTrue(tools.arguments.isEmpty)
+        XCTAssertFalse(tools.arguments.contains { $0.first == "set" })
         environment.setupModel.fix(.hotkey)
         XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
         XCTAssertTrue(tools.arguments.contains { $0.first == "set" })
+        XCTAssertTrue(portal.calls.isEmpty)
+    }
+
+    func testGnomeFallbackReadsUserEditedKeyOnRestartWithoutReinstalling() throws {
+        portal.versions[PortalInterface.globalShortcuts.rawValue] = 0
+        start()
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.mechanism == .gnomeCustomKeybinding })
+        environment.setupModel.fix(.hotkey)
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .registered })
+        let writes = tools.arguments.filter { $0.first == "set" }
+        let settings = try XCTUnwrap(tools.environment["FAKE_SETTINGS"])
+        let binding = settings + GnomeKeybindingInstaller.basePath + "custom0/binding"
+        try "'<Super>j'".write(toFile: binding, atomically: true, encoding: .utf8)
+        restart()
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.detail == "<Super>j" })
+        XCTAssertEqual(row(.hotkey)?.registration?.status, .registered)
+        try "''".write(toFile: binding, atomically: true, encoding: .utf8)
+        restart()
+        XCTAssertTrue(GTKTestSupport.spin { self.row(.hotkey)?.registration?.status == .unbound })
+        XCTAssertEqual(tools.arguments.filter { $0.first == "set" }, writes)
         XCTAssertTrue(portal.calls.isEmpty)
     }
 

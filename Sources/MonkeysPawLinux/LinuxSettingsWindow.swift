@@ -9,6 +9,7 @@ final class LinuxSettingsWindow {
     private let window: GTK.Widget
     private let stack: GTK.Widget
     private let general: GeneralSettingsModel
+    private let login: LinuxLoginSettingsModel?
     private let shortcuts: ShortcutsSettingsModel
     private let rememberedValues: RememberedValuesSettingsModel
     private let assistant: LinuxAssistantSettingsPage
@@ -27,6 +28,8 @@ final class LinuxSettingsWindow {
     private var libraryMessage: GTK.Widget!
     private var settingsError: GTK.Widget!
     private var creepyToggle: GTK.Widget!
+    private var loginToggle: GTK.Widget!
+    private var loginError: GTK.Widget!
     private var isRenderingGeneral = false
     private var chooseButton: GTK.Widget!
     private var defaultButton: GTK.Widget!
@@ -50,6 +53,7 @@ final class LinuxSettingsWindow {
     init(application: UnsafeMutablePointer<GtkApplication>, general: GeneralSettingsModel,
          shortcuts: ShortcutsSettingsModel, rememberedValues: RememberedValuesSettingsModel,
          delivery: DeliverySettingsModel, updates: UpdateSettingsModel, session: DesktopSession,
+         login: LinuxLoginSettingsModel? = nil,
          makeAssistant: @escaping () -> AssistantSettingsModel?,
          chooser: LinuxFolderChoosing, openSetup: @escaping () -> Void,
          librarySwitchMessage: @escaping () -> String? = { nil },
@@ -58,6 +62,7 @@ final class LinuxSettingsWindow {
          makeGroups: @escaping () -> GroupManagementModel? = { nil },
          accountStartupPending: @escaping () -> Bool = { false }) {
         self.general = general
+        self.login = login
         self.shortcuts = shortcuts
         self.rememberedValues = rememberedValues
         assistant = LinuxAssistantSettingsPage(makeModel: makeAssistant)
@@ -80,6 +85,7 @@ final class LinuxSettingsWindow {
             self.cancelFolderChoice()
             self.rememberedValues.cancelForgetAll()
             self.general.onChange = nil
+            self.login?.onChange = nil
             self.shortcuts.onChange = nil
             self.rememberedValues.onChange = nil
             self.assistant.retire(.destroyed)
@@ -118,6 +124,7 @@ final class LinuxSettingsWindow {
         GTK.onSignal(account.widget, "unmap") { [weak self] in self?.account.retire(.hidden) }
         gtk_window_set_child(mp_window(window), stack)
         general.onChange = { [weak self] in self?.renderGeneral() }
+        login?.onChange = { [weak self] in self?.renderGeneral() }
         shortcuts.onChange = { [weak self] in self?.renderShortcuts() }
         rememberedValues.onChange = { [weak self] in self?.renderRememberedValues() }
         renderGeneral()
@@ -128,6 +135,7 @@ final class LinuxSettingsWindow {
     deinit {
         if isChoosing { chooser.cancel() }
         general.onChange = nil
+        login?.onChange = nil
         shortcuts.onChange = nil
         rememberedValues.onChange = nil
         rememberedValues.cancelForgetAll()
@@ -223,10 +231,26 @@ final class LinuxSettingsWindow {
             settingsError = LinuxSettingsLayout.caption(name: "settings-general-error", in: library)
             gtk_widget_add_css_class(settingsError, "error")
 
-            let creepy = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6)!
-            gtk_box_append(mp_box(column), creepy)
-            let creepyList = LinuxSettingsLayout.list(in: creepy)
-            let creepyRow = LinuxSettingsLayout.row(in: creepyList)
+            let preferences = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6)!
+            gtk_box_append(mp_box(column), preferences)
+            let preferencesList = LinuxSettingsLayout.list(in: preferences)
+            if let login {
+                let row = LinuxSettingsLayout.row(in: preferencesList)
+                let text = LinuxSettingsLayout.rowText(LinuxSettingsStrings.startAtLogin, in: row)
+                LinuxSettingsLayout.label(LinuxSettingsStrings.loginReason, emphasis: .secondary, in: text)
+                loginError = LinuxSettingsLayout.label("", name: "settings-start-at-login-error", in: text)
+                gtk_widget_add_css_class(loginError, "error")
+                loginToggle = gtk_check_button_new()!
+                gtk_widget_set_name(loginToggle, "settings-start-at-login")
+                mp_accessible_label(loginToggle, LinuxSettingsStrings.startAtLogin)
+                gtk_widget_set_valign(loginToggle, GTK_ALIGN_CENTER)
+                gtk_box_append(mp_box(row), loginToggle)
+                GTK.onSignal(loginToggle, "toggled") { [weak self] in
+                    guard let self, self.isVisible, !self.isRenderingGeneral else { return }
+                    login.setEnabled(gtk_check_button_get_active(mp_check_button(self.loginToggle)) != 0)
+                }
+            }
+            let creepyRow = LinuxSettingsLayout.row(in: preferencesList)
             LinuxSettingsLayout.rowText(GeneralSettingsStrings.creepy, in: creepyRow)
             creepyToggle = gtk_check_button_new()!
             gtk_widget_set_name(creepyToggle, "settings-creepy")
@@ -234,7 +258,7 @@ final class LinuxSettingsWindow {
             gtk_widget_set_valign(creepyToggle, GTK_ALIGN_CENTER)
             gtk_box_append(mp_box(creepyRow), creepyToggle)
             LinuxSettingsLayout.caption(GeneralSettingsStrings.creepyHelp,
-                name: "settings-creepy-help", in: creepy)
+                name: "settings-creepy-help", in: preferences)
 
             let remembered = LinuxSettingsLayout.group(LinuxSettingsStrings.rememberedValues, in: column)
             let rememberedList = LinuxSettingsLayout.list(in: remembered)
@@ -355,6 +379,11 @@ final class LinuxSettingsWindow {
         gtk_widget_set_sensitive(chooseButton, isChoosing ? 0 : 1)
         gtk_check_button_set_active(mp_check_button(creepyToggle), state.creepy == .enabled ? 1 : 0)
         gtk_widget_set_sensitive(creepyToggle, state.isReadOnly ? 0 : 1)
+        if let login {
+            gtk_check_button_set_active(mp_check_button(loginToggle), (login.pending ?? login.enabled) ? 1 : 0)
+            gtk_widget_set_sensitive(loginToggle, login.pending == nil ? 1 : 0)
+            setMessage(loginError, login.error)
+        }
     }
 
     private func renderShortcuts() {

@@ -143,9 +143,10 @@ resolved symlink targets. Outside-home folders and document-portal paths are
 refused without changing the current library. Choose a home folder or use
 the native app; a filesystem override alone does not remove that app boundary.
 
-Delivery is portal → Copy. Use portal consent or host manual shortcuts;
-xdotool/ydotool injection, terminal detection and host autostart from inside
-the sandbox are unavailable. Secret Service must work for saved keys in the
+Delivery is portal → Copy. Use portal consent or host manual shortcuts.
+GNOME supports optional [Start at login](README.gnome.md#start-at-login)
+through the Background portal. The sandbox cannot use xdotool/ydotool
+injection or terminal detection. Secret Service must work for saved keys in the
 packaged runtime; a denied or locked service is not a plaintext downgrade.
 Real consent, tray, browser association and clipboard behavior remain in the
 [Flatpak procedure](docs/platform/flatpak.md).

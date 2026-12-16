@@ -4,12 +4,15 @@ import Foundation
 import MonkeysPawCore
 
 enum PortalInterface: String {
+    case background = "org.freedesktop.portal.Background"
     case globalShortcuts = "org.freedesktop.portal.GlobalShortcuts"
     case remoteDesktop = "org.freedesktop.portal.RemoteDesktop"
 }
 
 enum PortalOption {
     case string(String)
+    case strings([String])
+    case boolean(Bool)
     case uint32(UInt32)
 }
 
@@ -18,7 +21,7 @@ struct PortalShortcut: Equatable {
     let properties: [String: String]
 }
 
-/// The argument shapes used by the two portals, before the options vardict.
+/// The argument shapes used by the portals, before the options vardict.
 /// Method names and session policy belong to the session drivers.
 enum PortalArgument {
     case objectPath(String)
@@ -34,6 +37,8 @@ struct PortalResponse: Equatable {
     let devices: UInt32?
     let restoreToken: PortalRestoreToken?
     let shortcuts: [PortalShortcut]?
+    var background: Bool?
+    var autostart: Bool?
 }
 
 enum PortalRequestOutcome: Equatable {
@@ -664,8 +669,11 @@ private enum PortalWire {
         }
         return options.allSatisfy { key, value in
             guard validString(key) else { return false }
-            if case .string(let string) = value { return validString(string) }
-            return true
+            switch value {
+            case .string(let string): return validString(string)
+            case .strings(let strings): return strings.allSatisfy(validString)
+            case .uint32, .boolean: return true
+            }
         }
     }
 
@@ -715,6 +723,12 @@ private enum PortalWire {
             let value: OpaquePointer?
             switch option {
             case .string(let string): value = g_variant_new_string(string)
+            case .strings(let strings):
+                let array = self.builder("as")
+                defer { g_variant_builder_unref(array) }
+                for string in strings { g_variant_builder_add_value(array, g_variant_new_string(string)) }
+                value = g_variant_builder_end(array)
+            case .boolean(let flag): value = g_variant_new_boolean(flag ? 1 : 0)
             case .uint32(let number): value = g_variant_new_uint32(number)
             }
             g_variant_builder_add_value(builder, g_variant_new_dict_entry(
@@ -799,6 +813,8 @@ private enum PortalWire {
         var devices: UInt32?
         var token: PortalRestoreToken?
         var shortcuts: [PortalShortcut]?
+        var background: Bool?
+        var autostart: Bool?
         var seen = Set<String>()
         for index in 0..<g_variant_n_children(results) {
             let entry = g_variant_get_child_value(results, index)!
@@ -812,6 +828,10 @@ private enum PortalWire {
             let key = string(keyValue)!
             guard seen.insert(key).inserted else { return .malformedResponse }
             switch key {
+            case "background", "autostart":
+                guard hasType(child, "b") else { return .malformedResponse }
+                if key == "background" { background = g_variant_get_boolean(child) != 0 }
+                else { autostart = g_variant_get_boolean(child) != 0 }
             case "session_handle":
                 // The portal specification preserves this historical string,
                 // despite it representing an object path (not a variant of o).
@@ -832,7 +852,8 @@ private enum PortalWire {
             }
         }
         return .success(PortalResponse(sessionHandle: session, devices: devices,
-                                       restoreToken: token, shortcuts: shortcuts))
+                                       restoreToken: token, shortcuts: shortcuts,
+                                       background: background, autostart: autostart))
     }
 
     private static func decodeShortcuts(_ value: OpaquePointer) -> [PortalShortcut]? {

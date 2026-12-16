@@ -253,6 +253,10 @@ final class LinuxEnvironment {
     private let focusTracker: FocusTracker?
     private let hotkey: LinuxHotkeyBackend
     private let portal: LinuxPortalTransport
+    private let gnomeStartup: GnomeStartup?
+    private lazy var loginSettings = gnomeStartup.map {
+        LinuxLoginSettingsModel(enabled: $0.startsAtLogin, change: $0.changeLogin)
+    }
     private let remoteDesktop: RemoteDesktopPasteInjector
     private let firstRun: LinuxFirstRunState
     private let paths: LinuxPaths
@@ -532,6 +536,8 @@ final class LinuxEnvironment {
         portal = LinuxPortalTransport(busAddress: environment["DBUS_SESSION_BUS_ADDRESS"])
         let portalWindow = PortalWindow(application: application)
         let desktop = session.currentSession()
+        gnomeStartup = GnomeStartup(session: desktop, paths: paths, log: log,
+            transport: portal, parent: portalWindow.parent)
         remoteDesktop = RemoteDesktopPasteInjector(transport: portal,
             tokens: PortalTokenStore(paths: paths),
             session: desktop, mainThread: mainThread, parent: portalWindow.parent)
@@ -554,7 +560,8 @@ final class LinuxEnvironment {
                 migration = .none
             }
             hotkey = PortalHotkeyBackend(transport: portal, fallback: fallback,
-                runner: runner, migration: migration, mainThread: mainThread, parent: portalWindow.parent)
+                runner: runner, migration: migration, mainThread: mainThread, startup: gnomeStartup,
+                parent: portalWindow.parent)
         }
     }
 
@@ -794,7 +801,7 @@ final class LinuxEnvironment {
                     general: self.generalSettingsModel, shortcuts: self.shortcutsSettingsModel,
                     rememberedValues: self.rememberedValuesSettingsModel,
                     delivery: self.deliverySettingsModel, updates: self.updateSettingsModel,
-                    session: self.session.currentSession(),
+                    session: self.session.currentSession(), login: self.loginSettings,
                     makeAssistant: { [weak self] in
                         guard let self, !self.isShutDown else { return nil }
                         let syncKey = (self.currentLibraryGraph?.sync?.accounts).map { accounts in

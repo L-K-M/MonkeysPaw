@@ -417,7 +417,8 @@ Rollout by milestone:
   CI asserts that `secret-tool` and `gsettings` exist in the runtime.
   Documented limits:
   - ydotool is unreachable from the sandbox.
-  - Autostart from inside the sandbox does not register with the host.
+  - On GNOME, request login startup only through the Background portal
+    (§6.1). Never write a host autostart file from the sandbox.
   - The library must be under `$HOME`.
 
   Installation and explicit bundle replacement are documented in

@@ -53,6 +53,47 @@ final class LinuxDeliveryUpdateSettingsTests: XCTestCase {
         focus = nil
     }
 
+    func testGnomeLoginUsesBackgroundPortalAndRemembersOnlyConfirmedChanges() throws {
+        tools.environment["FLATPAK_ID"] = AppIdentity.linuxAppID
+        compose()
+        let toggle = try control("settings-start-at-login", in: showSettings())
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(toggle)), 0)
+        XCTAssertTrue(portal.calls.isEmpty)
+        portal.responses["RequestBackground"] = "(uint32 0, {'background': <true>, 'autostart': <true>})"
+        gtk_check_button_set_active(mp_check_button(toggle), 1)
+        XCTAssertEqual(gtk_widget_get_sensitive(toggle), 0)
+        XCTAssertTrue(GTKTestSupport.spin { gtk_widget_get_sensitive(toggle) != 0 })
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(toggle)), 1)
+        let request = try XCTUnwrap(portal.calls.first)
+        XCTAssertEqual(request.interface, "org.freedesktop.portal.Background")
+        XCTAssertEqual(request.method, "RequestBackground")
+        XCTAssertEqual(request.signature, "(sa{sv})")
+        XCTAssertTrue(request.text(1).contains("'commandline': <['monkeyspaw', '--gapplication-service']>"))
+        XCTAssertTrue(request.text(1).contains("'autostart': <true>"))
+
+        compose()
+        let window = try showSettings()
+        let restored = try control("settings-start-at-login", in: window)
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(restored)), 1)
+        XCTAssertEqual(portal.calls.count, 1)
+        portal.responses["RequestBackground"] = "(uint32 1, @a{sv} {})"
+        gtk_check_button_set_active(mp_check_button(restored), 0)
+        XCTAssertTrue(GTKTestSupport.spin { gtk_widget_get_sensitive(restored) != 0 })
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(restored)), 1)
+        let error = try control("settings-start-at-login-error", in: window)
+        XCTAssertFalse(text(error).isEmpty)
+        portal.responses["RequestBackground"] = "(uint32 0, {'background': <true>, 'autostart': <false>})"
+        gtk_check_button_set_active(mp_check_button(restored), 0)
+        XCTAssertTrue(GTKTestSupport.spin { gtk_widget_get_sensitive(restored) != 0 })
+        XCTAssertEqual(gtk_widget_get_visible(error), 0)
+        XCTAssertEqual(portal.calls.count, 3)
+        XCTAssertTrue(try XCTUnwrap(portal.calls.last).text(1).contains("'autostart': <false>"))
+        compose()
+        let disabled = try control("settings-start-at-login", in: showSettings())
+        XCTAssertEqual(gtk_check_button_get_active(mp_check_button(disabled)), 0)
+        XCTAssertEqual(portal.calls.count, 3)
+    }
+
     func testDefaultAutomaticAndExplicitChordLabelsAndSessionLimits() throws {
         for (desktop, type, sandbox, session) in [
             ("GNOME", "x11", false, DesktopSession.gnomeX11),

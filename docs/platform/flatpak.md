@@ -91,8 +91,9 @@ reaches the sandbox, since both share `ch.lkmc.monkeyspaw`.
    Unicode/multiline readback in a browser/chat field and terminal. Record
    portal → Copy behavior, keyboard consent, failed/denied backend caching,
    default/explicit terminal chord and focus after hide, including full-screen
-   and multiple monitors. No xdotool/ydotool, X11 terminal detection, host
-   autostart or Return-key injection may appear.
+   and multiple monitors. No xdotool/ydotool, X11 terminal detection, direct
+   host autostart writes or Return-key injection may appear. On GNOME,
+   check [login startup and shortcut restoration](gnome.md) through the portals.
 3. Repeat the [Linux clipboard/Repeat procedure](linux.md#m7-current-desktop-procedures)
    with text-only restore off/on, a slow target, competing identical/different
    copies, cancellation, Forget, restart and graph retirement. Lack of reliable

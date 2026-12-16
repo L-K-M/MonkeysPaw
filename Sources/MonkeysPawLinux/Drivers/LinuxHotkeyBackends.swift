@@ -123,7 +123,8 @@ final class GnomeKeybindingBackend: LinuxHotkeyBackend {
     private let mainThread: MainThread
     private let worker = DispatchQueue(label: "ch.lkmc.monkeyspaw.gsettings")
     private struct Entry {
-        var registration: HotkeyRegistration
+        let revision = UUID()
+        let registration: HotkeyRegistration
         let accelerator: Accelerator?
         let onFire: (() -> Void)?
     }
@@ -168,6 +169,29 @@ final class GnomeKeybindingBackend: LinuxHotkeyBackend {
         configure(for: .togglePicker, done: done)
     }
 
+    /// Read the compositor's current choices without installing missing rows.
+    /// An explicit setup or unregister during the read supersedes its result.
+    func restoreBindings(onFire: @escaping (HotkeyAction) -> Void) {
+        let revisions = entries.mapValues(\.revision)
+        let deadline = ContinuousClock.now.advanced(by: Limits.portalCallTimeout)
+        worker.async {
+            let bindings = self.installer.existingBindings(deadline: deadline)
+            self.mainThread.run {
+                guard !self.isShutDown else { return }
+                for (action, value) in bindings {
+                    guard let entry = self.entries[action], entry.revision == revisions[action],
+                          !self.configuring.contains(action) else { continue }
+                    let registration = HotkeyRegistration(id: entry.registration.id, mechanism: self.mechanism,
+                        status: value.isEmpty ? .unbound : .registered,
+                        detail: value.isEmpty ? SetupStrings.unboundShortcut : value)
+                    self.entries[action] = Entry(registration: registration, accelerator: entry.accelerator,
+                        onFire: value.isEmpty ? nil : { onFire(action) })
+                }
+                if !bindings.isEmpty { self.onChange?() }
+            }
+        }
+    }
+
     /// Called only after an explicit assignment. Nil repeat never creates a row.
     func configure(for action: HotkeyAction, done: @escaping () -> Void) {
         guard !isShutDown, !configuring.contains(action), let entry = entries[action],
@@ -180,13 +204,13 @@ final class GnomeKeybindingBackend: LinuxHotkeyBackend {
             self.mainThread.run {
                 self.configuring.remove(action)
                 defer { done() }
-                guard !self.isShutDown, var current = self.entries[action],
+                guard !self.isShutDown, let current = self.entries[action],
                       current.registration.id == registration.id, current.onFire != nil else { return }
                 let status: RegistrationStatus = binding.map { $0.isEmpty ? .unbound : .registered } ?? .failed
-                current.registration = HotkeyRegistration(id: registration.id, mechanism: self.mechanism,
+                let updated = HotkeyRegistration(id: registration.id, mechanism: self.mechanism,
                     status: status, detail: binding.map { $0.isEmpty ? SetupStrings.unboundShortcut : $0 }
                         ?? LinuxStrings.shortcutFailed(for: action))
-                self.entries[action] = current
+                self.entries[action] = Entry(registration: updated, accelerator: current.accelerator, onFire: current.onFire)
                 self.onChange?()
             }
         }
