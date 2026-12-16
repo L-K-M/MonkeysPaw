@@ -63,6 +63,22 @@ def evaluate(expression, event, ref_type, dry_run, publish="false"):
 
 
 class ReleasePolicyTests(unittest.TestCase):
+    def test_swift_image_selection_survives_reruns_and_cache_misses(self):
+        select = step_script("changes", "Select the Swift job image", CI_JOBS)
+        digests = set()
+        for cached in (True, False):
+            with self.subTest(cached=cached), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                probe = "true" if cached else "false"
+                subprocess.run(["bash", "-euc", "curl() { " + probe + "; }\n" + select],
+                               env={"GITHUB_OUTPUT": str(output), "GITHUB_RUN_ATTEMPT": "2"}, check=True)
+                registry = "mirror.gcr.io" if cached else "docker.io"
+                image = output.read_text().strip()
+                self.assertTrue(image.startswith(f"image={registry}/library/swift@sha256:"))
+                digests.add(image.split("@")[1])
+        self.assertEqual(len(digests), 1)
+        self.assertIn("needs.tests.outputs.swift-image", JOBS["linux"])
+
     def test_fork_and_same_repo_prs_and_manual_dry_runs_skip_publication(self):
         requested = re.search(r"PUBLISH_REQUESTED: \$\{\{ (.+) \}\}", JOBS["verify"])[1]
         for event, ref_type, dry_run, allowed in (

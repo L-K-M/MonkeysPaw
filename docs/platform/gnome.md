@@ -16,7 +16,7 @@ app/desktop-file identity (`ch.lkmc.monkeyspaw`) and the GlobalShortcuts and
 RemoteDesktop interface versions and available device types. Probe actual
 capabilities, rather than inferring them from the GNOME version.
 
-- [ ] Launch the installed app. Confirm startup, service activation and
+- [ ] On a fresh install, confirm startup, service activation and
   `--selftest` neither bind shortcuts nor write gsettings or open consent
   dialogs. Setup should describe the current grant and hotkey state.
 - [ ] In Setup, Allow the shortcut and choose its keys. Confirm the actual
@@ -27,10 +27,18 @@ capabilities, rather than inferring them from the GNOME version.
   shortcut to turn its verification row green. Duplicate Activated events
   with the same timestamp must not toggle twice; obsolete callbacks after
   reconfiguration must not supply verification.
-- [ ] Quit and relaunch. Use Setup's hotkey action to attach this run's
-  session without resetting your chosen keys. Confirm only one Bind attempt
-  per session, a stable shortcut session identity, and session closure on
-  quit. No automatic startup Bind is intentional in this slice.
+- [ ] Quit and relaunch. Press the saved keys before opening Setup. Confirm
+  one Bind per session, no preferred triggers during restoration, and
+  session closure on quit. Clear both keys and confirm relaunch stays quiet.
+- [ ] Enable Start at login in Settings → General. Sign out and back in.
+  Confirm one background process with no picker and test a saved shortcut.
+  On a versioned install with an automatic update check due, wait for
+  the check to finish, then open the picker again. Verify the D-Bus
+  owner is unchanged, especially with Flatpak or libcurl 8.11 and later.
+  Disable the setting and repeat the login to confirm the process stays off.
+  In Flatpak, cancel a background request and check the last confirmed
+  value remains. On native, confirm the entry in the XDG autostart folder
+  is named `ch.lkmc.monkeyspaw.desktop` and external edits survive.
 - [ ] With an untouched M1b fallback row, confirm only its list entry is
   retired on the explicit Setup action; its fields and foreign rows survive.
   With an edited row or a foreign row invoking our toggle, confirm the app
@@ -118,7 +126,7 @@ than deriving them from a GNOME release number.
 
 | Check | Required observation | Result | Evidence |
 |---|---|---|---|
-| Portal two-action path | Explicitly configure picker and Repeat, preserving saved keys/unbinding. Real action events verify the matching row only. Check one effective action, no duplicate binding, no consent from startup/refresh/self-test, cancellation/revocation/session loss and explicit recovery. | NOT RUN | NOT RUN |
+| Portal two-action path | Explicitly configure picker and Repeat, preserving saved keys/unbinding. Real action events verify the matching row only. Check one effective action, no duplicate binding, automatic restoration after setup, no first-run/refresh/self-test consent, cancellation/revocation/session loss and explicit recovery. | NOT RUN | NOT RUN |
 | No-GlobalShortcuts native path | On a session lacking the interface, explicitly install/assign each owned toggle/repeat row. Preserve edited/foreign rows and fail safely on unreadable state. Native startup/service/diagnostics make no host dconf writes; cancelled portal consent installs nothing. Restart keeps keys/unbinding. | NOT RUN | NOT RUN |
 | Cold and current target | Invoke toggle/repeat cold and resident, verify the active route and then verify real shortcuts. Run self-test plus browser/chat/terminal Unicode/multiline readback, current-target Repeat, no Return event, compositor focus/full-screen and exact default/explicit chord behavior. | NOT RUN | NOT RUN |
 | Failure and clipboard | Denied/stale/missing RemoteDesktop falls through native portal → ydotool → Copy, or Flatpak portal → Copy. Check cache/reset, Copy text survival after hide, restore off/on/slow target and competing identical/different copies without collecting clipboard contents. | NOT RUN | NOT RUN |

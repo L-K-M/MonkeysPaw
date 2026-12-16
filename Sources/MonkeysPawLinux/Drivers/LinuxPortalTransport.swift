@@ -4,12 +4,15 @@ import Foundation
 import MonkeysPawCore
 
 enum PortalInterface: String {
+    case background = "org.freedesktop.portal.Background"
     case globalShortcuts = "org.freedesktop.portal.GlobalShortcuts"
     case remoteDesktop = "org.freedesktop.portal.RemoteDesktop"
 }
 
 enum PortalOption {
     case string(String)
+    case strings([String])
+    case boolean(Bool)
     case uint32(UInt32)
 }
 
@@ -18,7 +21,7 @@ struct PortalShortcut: Equatable {
     let properties: [String: String]
 }
 
-/// The argument shapes used by the two portals, before the options vardict.
+/// The argument shapes used by the portals, before the options vardict.
 /// Method names and session policy belong to the session drivers.
 enum PortalArgument {
     case objectPath(String)
@@ -34,6 +37,8 @@ struct PortalResponse: Equatable {
     let devices: UInt32?
     let restoreToken: PortalRestoreToken?
     let shortcuts: [PortalShortcut]?
+    var background: Bool?
+    var autostart: Bool?
 }
 
 enum PortalRequestOutcome: Equatable {
@@ -81,6 +86,7 @@ enum PortalSignal: Equatable {
 /// No native values escape this boundary. LinuxEnvironment owns the connection
 /// for both session drivers; ordinary calls never acquire another connection.
 final class LinuxPortalTransport {
+    enum Identity { case automatic, registerHost }
     private enum ConnectionOwnership { case owned, shared }
     private enum RequestEnd { case response, aborted }
     private static let busName = "org.freedesktop.portal.Desktop"
@@ -177,6 +183,8 @@ final class LinuxPortalTransport {
     }
 
     private let busAddress: String?
+    private let identity: Identity
+    private var registrationSent = false
     private var connection: OpaquePointer?
     private var attempt: ConnectionAttempt?
     private var closedSignal: gulong = 0
@@ -187,8 +195,10 @@ final class LinuxPortalTransport {
     private var observers: [UUID: (PortalSignal) -> Void] = [:]
     private var isShutDown = false
 
-    init(busAddress: String? = ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"]) {
+    init(busAddress: String? = ProcessInfo.processInfo.environment["DBUS_SESSION_BUS_ADDRESS"],
+         identity: Identity = .automatic) {
         self.busAddress = busAddress
+        self.identity = identity
     }
 
     deinit { shutdown() }
@@ -331,6 +341,18 @@ final class LinuxPortalTransport {
         }
     }
 
+    /// Native GNOME can start us outside a recognizable systemd app unit.
+    /// Registry must precede even Properties.Get on this same connection.
+    /// Older portals lack Registry and still use their own identity lookup.
+    private func identifyHost(on connection: OpaquePointer) {
+        guard identity == .registerHost, !registrationSent else { return }
+        registrationSent = true
+        g_dbus_connection_call(connection, Self.busName, Self.desktopPath,
+            "org.freedesktop.host.portal.Registry", "Register",
+            PortalWire.arguments([.string(AppIdentity.linuxAppID), .dictionary([:])]),
+            nil, G_DBUS_CALL_FLAGS_NONE, -1, nil, nil, nil)
+    }
+
     private func start(_ work: Pending, on connection: OpaquePointer) {
         guard work.completion != nil, work.expectedHandle == nil else { return }
         guard ContinuousClock.now < work.deadline else { finish(work, .timedOut); return }
@@ -356,6 +378,7 @@ final class LinuxPortalTransport {
             })
 
         let callData = Unmanaged.passRetained(RequestBox(self, work)).toOpaque()
+        identifyHost(on: connection)
         g_dbus_connection_call(connection, Self.busName, Self.desktopPath, work.interface.rawValue,
             work.method, PortalWire.parameters(work.arguments, work.options, token: work.token),
             nil, G_DBUS_CALL_FLAGS_NONE, Self.remainingMilliseconds(work.deadline), work.cancellable,
@@ -400,6 +423,7 @@ final class LinuxPortalTransport {
         guard work.completion != nil, !work.started else { return }
         guard ContinuousClock.now < work.deadline else { finish(work, .failed(.timedOut)); return }
         work.started = true
+        if !work.call.isCleanup { identifyHost(on: connection) }
         g_dbus_connection_call(connection, Self.busName, work.call.path, work.call.interface,
             work.call.method, PortalWire.arguments(work.call.arguments), nil,
             work.call.isCleanup ? G_DBUS_CALL_FLAGS_NO_AUTO_START : G_DBUS_CALL_FLAGS_NONE,
@@ -417,6 +441,10 @@ final class LinuxPortalTransport {
                 if ContinuousClock.now >= box.work.deadline {
                     owner.finish(box.work, .failed(.timedOut))
                 } else if let error {
+                    // At login the first probe can precede any portal owner.
+                    if g_error_matches(error, g_dbus_error_quark(), Int32(G_DBUS_ERROR_SERVICE_UNKNOWN.rawValue)) != 0 {
+                        owner.registrationSent = false
+                    }
                     let failure: PortalRequestOutcome
                     if case .property = box.work.call,
                        g_error_matches(error, g_dbus_error_quark(), Int32(G_DBUS_ERROR_INVALID_ARGS.rawValue)) != 0 {
@@ -521,6 +549,7 @@ final class LinuxPortalTransport {
                 guard PortalWire.string(oldOwner)?.isEmpty == false else { return }
                 let box = Unmanaged<OwnerBox>.fromOpaque(data).takeUnretainedValue()
                 guard let owner = box.owner else { return }
+                owner.registrationSent = false
                 for work in Array(owner.pending.values) { owner.finish(work, .unavailable) }
                 for work in Array(owner.ordinary.values) { owner.finish(work, .failed(.unavailable)) }
                 owner.emit(.lost)
@@ -570,6 +599,7 @@ final class LinuxPortalTransport {
             work.subscription = 0
         }
         self.connection = nil
+        registrationSent = false
         Self.dispose(connection, ownership: busAddress == nil ? .shared : .owned)
     }
 
@@ -664,8 +694,11 @@ private enum PortalWire {
         }
         return options.allSatisfy { key, value in
             guard validString(key) else { return false }
-            if case .string(let string) = value { return validString(string) }
-            return true
+            switch value {
+            case .string(let string): return validString(string)
+            case .strings(let strings): return strings.allSatisfy(validString)
+            case .uint32, .boolean: return true
+            }
         }
     }
 
@@ -715,6 +748,12 @@ private enum PortalWire {
             let value: OpaquePointer?
             switch option {
             case .string(let string): value = g_variant_new_string(string)
+            case .strings(let strings):
+                let array = self.builder("as")
+                defer { g_variant_builder_unref(array) }
+                for string in strings { g_variant_builder_add_value(array, g_variant_new_string(string)) }
+                value = g_variant_builder_end(array)
+            case .boolean(let flag): value = g_variant_new_boolean(flag ? 1 : 0)
             case .uint32(let number): value = g_variant_new_uint32(number)
             }
             g_variant_builder_add_value(builder, g_variant_new_dict_entry(
@@ -799,6 +838,8 @@ private enum PortalWire {
         var devices: UInt32?
         var token: PortalRestoreToken?
         var shortcuts: [PortalShortcut]?
+        var background: Bool?
+        var autostart: Bool?
         var seen = Set<String>()
         for index in 0..<g_variant_n_children(results) {
             let entry = g_variant_get_child_value(results, index)!
@@ -812,6 +853,10 @@ private enum PortalWire {
             let key = string(keyValue)!
             guard seen.insert(key).inserted else { return .malformedResponse }
             switch key {
+            case "background", "autostart":
+                guard hasType(child, "b") else { return .malformedResponse }
+                if key == "background" { background = g_variant_get_boolean(child) != 0 }
+                else { autostart = g_variant_get_boolean(child) != 0 }
             case "session_handle":
                 // The portal specification preserves this historical string,
                 // despite it representing an object path (not a variant of o).
@@ -832,7 +877,8 @@ private enum PortalWire {
             }
         }
         return .success(PortalResponse(sessionHandle: session, devices: devices,
-                                       restoreToken: token, shortcuts: shortcuts))
+                                       restoreToken: token, shortcuts: shortcuts,
+                                       background: background, autostart: autostart))
     }
 
     private static func decodeShortcuts(_ value: OpaquePointer) -> [PortalShortcut]? {

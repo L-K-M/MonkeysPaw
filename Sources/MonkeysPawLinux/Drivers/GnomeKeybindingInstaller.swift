@@ -4,7 +4,7 @@ import Foundation
 import MonkeysPawCore
 
 /// Vervellum's owned-name/lowest-free-slot mechanism, with checked writes.
-/// Run only from explicit Setup, never from startup or postinst (§6.1).
+/// Only explicit Setup may change custom bindings (§6.1).
 struct GnomeKeybindingInstaller {
     static let command = command(for: .togglePicker)
     static let bindingName = bindingName(for: .togglePicker)
@@ -48,26 +48,57 @@ struct GnomeKeybindingInstaller {
         return Row(name: name, command: command, binding: binding)
     }
 
-    /// An existing complete row is the installation record. Preserve a binding
-    /// the user changed in GNOME Settings rather than resetting it on Setup retry.
-    func install(action: HotkeyAction = .togglePicker, accelerator: Accelerator,
-                 deadline: ContinuousClock.Instant = ContinuousClock.now.advanced(by: Limits.portalConsentTimeout)) -> String? {
+    private func activeRows(deadline: ContinuousClock.Instant) -> [(path: String, row: Row)]? {
         guard let schemas = run(["list-schemas"], deadline: deadline),
               schemas.split(separator: "\n").contains(Substring(Self.listSchema)),
               let raw = run(["get", Self.listSchema, "custom-keybindings"], deadline: deadline),
               let paths = Self.paths(in: raw) else { return nil }
 
+        var rows: [(String, Row)] = []
+        for path in paths {
+            guard let row = row(at: path, deadline: deadline) else { return nil }
+            rows.append((path, row))
+        }
+        return rows
+    }
+
+    private enum Binding { case absent, ambiguous, owned(String) }
+
+    private func binding(for action: HotkeyAction, in rows: [(path: String, row: Row)]) -> Binding {
         let command = Self.command(for: action)
         let name = Self.bindingName(for: action)
         var ownedBinding: String?
-        for path in paths {
-            guard let existing = row(at: path, deadline: deadline) else { return nil }
+        for (_, existing) in rows {
             guard existing.name == name || existing.command == command else { continue }
-            guard existing.name == name, existing.command == command, ownedBinding == nil else { return nil }
+            guard existing.name == name, existing.command == command, ownedBinding == nil else { return .ambiguous }
             ownedBinding = existing.binding
         }
-        if let ownedBinding { return ownedBinding }
+        return ownedBinding.map(Binding.owned) ?? .absent
+    }
 
+    func existingBindings(deadline: ContinuousClock.Instant) -> [HotkeyAction: String] {
+        guard let rows = activeRows(deadline: deadline) else { return [:] }
+        var bindings: [HotkeyAction: String] = [:]
+        for action in HotkeyAction.allCases {
+            if case .owned(let value) = binding(for: action, in: rows) { bindings[action] = value }
+        }
+        return bindings
+    }
+
+    /// An existing complete row is the installation record. Preserve a binding
+    /// the user changed in GNOME Settings rather than resetting it on Setup retry.
+    func install(action: HotkeyAction = .togglePicker, accelerator: Accelerator,
+                 deadline: ContinuousClock.Instant = ContinuousClock.now.advanced(by: Limits.portalConsentTimeout)) -> String? {
+        guard let rows = activeRows(deadline: deadline) else { return nil }
+        switch binding(for: action, in: rows) {
+        case .owned(let value): return value
+        case .ambiguous: return nil
+        case .absent: break
+        }
+
+        let paths = rows.map(\.path)
+        let command = Self.command(for: action)
+        let name = Self.bindingName(for: action)
         guard let binding = try? accelerator.gtkAccelerator() else { return nil }
         var index = 0
         var slot: String
@@ -100,10 +131,12 @@ struct GnomeKeybindingInstaller {
     }
 
     enum PortalMigration { case ready, editedBinding, unavailable }
+    enum PortalPreparation { case inspect, migrate }
 
     /// Retire only untouched M1b defaults. Fields and foreign list entries survive.
     /// Inspect every row before the single list write, failing closed on ambiguity.
-    func prepareForPortal(deadline: ContinuousClock.Instant = ContinuousClock.now.advanced(by: Limits.portalConsentTimeout)) -> PortalMigration {
+    func prepareForPortal(_ mode: PortalPreparation = .migrate,
+                          deadline: ContinuousClock.Instant = ContinuousClock.now.advanced(by: Limits.portalConsentTimeout)) -> PortalMigration {
         func read(_ arguments: [String]) -> String? { run(arguments, deadline: deadline) }
         guard let raw = read(["get", Self.listSchema, "custom-keybindings"]),
               let paths = Self.paths(in: raw),
@@ -120,7 +153,8 @@ struct GnomeKeybindingInstaller {
             }) else { continue }
             guard !row.binding.isEmpty else { continue }
             // Every repeat key was user-assigned; none is a retireable default.
-            guard row.name == Self.bindingName, row.command == Self.command, row.binding == defaultBinding else {
+            guard mode == .migrate, row.name == Self.bindingName, row.command == Self.command,
+                  row.binding == defaultBinding else {
                 return .editedBinding
             }
             retired.insert(path)

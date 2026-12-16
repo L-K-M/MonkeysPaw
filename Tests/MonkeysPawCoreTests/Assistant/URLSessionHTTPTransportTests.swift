@@ -8,6 +8,40 @@ import XCTest
 final class URLSessionHTTPTransportTests: XCTestCase {
     private let transport = URLSessionHTTPTransport()
 
+    #if os(Linux)
+    func testLinuxUpdateSessionIsolatesChecksAndSurvivesCancellation() async throws {
+        let updates = URLSessionHTTPTransport.updateChecks
+        let server = try LoopbackHTTPServer { connection, request, _ in
+            switch request.target {
+            case "/redirect":
+                connection.respond(status: 302, headers: "Location: /unexpected\r\n")
+            case "/large":
+                connection.respond(body: Data(repeating: 1, count: 128))
+            case "/slow":
+                _ = connection.waitForPeerClose()
+            default:
+                connection.respond(headers: "Set-Cookie: test=private; Path=/\r\nCache-Control: max-age=3600\r\n",
+                                   body: Data("reply-\(request.connectionIndex)".utf8))
+            }
+        }
+        defer { server.stop() }
+
+        let first = try await updates.send(request(server.url()))
+        XCTAssertEqual(first.body, Data("reply-0".utf8))
+        for (path, error) in [("/redirect", HTTPTransportError.redirectRefused), ("/large", .responseTooLarge),
+                              ("/slow", .deadlineExceeded)] {
+            do {
+                _ = try await updates.send(request(server.url(path), cap: 64, budget: .seconds(1)))
+                XCTFail("Expected \(error)")
+            } catch let failure as HTTPTransportError { XCTAssertEqual(failure, error) }
+        }
+        let last = try await updates.send(request(server.url()))
+        XCTAssertEqual(last.body, Data("reply-4".utf8))
+        XCTAssertEqual(server.requests.count, 5)
+        XCTAssertTrue(server.requests.allSatisfy { $0.headers["cookie"] == nil })
+    }
+    #endif
+
     func testSuccessPreservesRequestAndResponseData() async throws {
         let payload = Data("{\"input\":\"hello\"}".utf8)
         let reply = Data("{\"output\":\"world\"}".utf8)

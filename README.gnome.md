@@ -5,12 +5,23 @@ Install the [native Ubuntu 24.04+ deb](README.linux.md#native-deb) or the
 route per user: both use `ch.lkmc.monkeyspaw`. Read the default-on
 [update request disclosure](PRIVACY.md#desktop-update-requests) before launch.
 
+## Start at login
+
+To use your shortcuts as soon as you sign in, enable **Settings → General →
+Start at login**. GNOME starts Monkey's Paw in the background with the
+picker hidden. This is optional for both native and Flatpak installs.
+
+The native app manages its own GNOME startup entry and leaves manual
+entries alone. In Flatpak, the checkbox shows the last change GNOME
+confirmed. If you changed permissions outside the app, check GNOME's
+background permissions and toggle the setting again.
+
 ## Set your shortcuts
 
 Start Monkey's Paw and open Setup. The app probes GlobalShortcuts and
 RemoteDesktop capabilities; your GNOME version alone does not establish
-support. Starting the app, refreshing Settings and running diagnostics do
-not request shortcut consent or install custom bindings.
+support. The first launch, Settings refresh and diagnostics do not request
+shortcut consent or install custom bindings.
 
 Where GlobalShortcuts is supported, use Setup's explicit portal action and
 choose keys. **Ctrl+Alt+P** is the picker suggestion; Repeat starts unbound.
@@ -18,6 +29,12 @@ Settings → Shortcuts shows both actions and their live assignments. Verify
 each with its real shortcut. A manual launcher action does not verify a
 portal binding. Configure/change guidance depends on the portal interface
 version. Cancelling consent does not install a fallback.
+
+**Upgrading from 1.0.1 or earlier?** Use Setup's shortcut action once after
+updating. GNOME keeps your key choices. Monkey's Paw reconnects to them on
+later launches, including at login. If GNOME asks again and you cancel,
+or you clear both keys, use Setup to reconnect. Verification starts over
+each time you launch the app.
 
 If GlobalShortcuts is unavailable, the native app offers explicit GNOME
 custom-binding installation. It touches only its owned `Monkey's Paw: toggle`

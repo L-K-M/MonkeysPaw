@@ -26,7 +26,8 @@ Hotkey notes:
   - Portal v2 offers **Change in system settings** through the existing Setup
     hotkey action (`ConfigureShortcuts`). Portal v1 gives desktop settings
     guidance after binding, rather than binding again to change a key. Initial
-    attachment/recovery remains an explicit Setup action. KDE's native path
+    attachment and recovery use Setup. GNOME restores a previous successful
+    attachment as described below. KDE's native path
     gives System Settings → Shortcuts → Monkey's Paw, retaining the existing
     explicit portal/native handoff actions. GNOME's fallback is installed only
     through the explicit Setup hotkey action; a registered fallback gives
@@ -57,7 +58,9 @@ Hotkey notes:
   entry follow in D12/D13.
 - **GNOME keybinding.** The custom keybinding row is named
   `Monkey's Paw: <action>`, so installation recognizes it without resetting
-  your key. Installation runs from the explicit Setup hotkey action, never
+  your key. On native GNOME without GlobalShortcuts, read active owned
+  rows at startup so Settings reports existing keys and unbound choices.
+  Installation runs from the explicit Setup hotkey action, never
   from startup, a service,
   a self-test or the package's `postinst` (that would write
   root's dconf). It is recorded only on success (Vervellum
@@ -91,17 +94,33 @@ Hotkey notes:
     it and rewrites `Exec` to `flatpak run`, which lets host keybindings
     cold-start the sandboxed app (verify in M1c).
   - The deb depends on `libglib2.0-bin`, which provides `gapplication`.
-- **Portal app identity.** Non-sandboxed portal calls take their app id from
-  the installed `ch.lkmc.monkeyspaw.desktop`. A mismatch stops the
-  permission store from persisting consent. Verify in M1c.
+- **GNOME login.** General offers **Start at login**, off by default. Use
+  `monkeyspaw --gapplication-service` to stay hidden. On explicit changes
+  the native app creates or removes its own GNOME-only XDG autostart entry
+  under the user's config directory. Preserve other or edited files.
+  Flatpak requests Background portal autostart and remembers its last
+  confirmed response. A failed request leaves the previous choice visible
+  with recovery guidance.
+- **Portal app identity.** Native GNOME queues a host Registry registration
+  with the installed `ch.lkmc.monkeyspaw.desktop` basename before any
+  portal calls on its connection. This lets launches outside a systemd
+  application unit reuse the same permissions where Registry is supported.
+  Flatpak supplies its own identity.
 - **Portal bindings.** The user chooses the keys. Settings shows the
   bindings from `ListShortcuts` and offers "Change in system settings"
   (`ConfigureShortcuts`, v2). A saved action from List is shown and rebound
   without another preferred trigger; the XDG default is only a suggestion
   for a new toggle. An action absent from List may propose an explicitly
   supplied accelerator, including repeat; nil repeat never gets a suggestion.
-  Startup only probes capability. Setup creates/lists/binds the session,
-  with at most one Bind attempt per session. A cancelled, denied or unbound
+  First launch only probes capability. Setup creates/lists/binds the session,
+  with at most one Bind attempt per session. On GNOME (including Flatpak),
+  remember a successful binding in private app data, leaving the keys with
+  the desktop. On subsequent primary launches, restore the same two actions
+  once, without preferred triggers, even if GNOME lists no keys before Bind.
+  Retry discovery once if the portal is late at login. Check native
+  binding conflicts without changing dconf. A cancellation,
+  denial or removal of all bindings stops automatic restoration. Settings
+  refresh and standalone diagnostics never initiate it. A cancelled, denied or unbound
   interaction stays actionable; it never silently installs gsettings.
   A new explicit Setup action may retry with a new session.
   Explicitly unregistering an included action closes the shared session to

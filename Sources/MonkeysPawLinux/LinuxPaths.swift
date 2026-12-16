@@ -43,6 +43,10 @@ struct LinuxPaths {
         configRoot.appendingPathComponent(AppIdentity.binaryName, isDirectory: true)
     }
 
+    var autostartDirectory: URL {
+        configRoot.appendingPathComponent("autostart", isDirectory: true)
+    }
+
     /// Flatpak's private data root; otherwise XDG_DATA_HOME or ~/.local/share.
     var dataDirectory: URL {
         let root = isSandboxed ? sandboxDirectory.appendingPathComponent("data", isDirectory: true)

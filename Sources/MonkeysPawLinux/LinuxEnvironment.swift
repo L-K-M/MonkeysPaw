@@ -253,6 +253,10 @@ final class LinuxEnvironment {
     private let focusTracker: FocusTracker?
     private let hotkey: LinuxHotkeyBackend
     private let portal: LinuxPortalTransport
+    private let gnomeStartup: GnomeStartup?
+    private lazy var loginSettings = gnomeStartup.map {
+        LinuxLoginSettingsModel(enabled: $0.startsAtLogin, change: $0.changeLogin)
+    }
     private let remoteDesktop: RemoteDesktopPasteInjector
     private let firstRun: LinuxFirstRunState
     private let paths: LinuxPaths
@@ -348,7 +352,8 @@ final class LinuxEnvironment {
     private var updateSettingsObserver: UUID?
     private(set) lazy var updateService: UpdateService = {
         if !settingsModel.allowsAutomaticUpdateChecks { updateScheduler.suspend() }
-        let service = UpdateService(transport: assistantTransport, currentVersion: updateVersion,
+        let service = UpdateService(transport: suppliedAssistantTransport ?? URLSessionHTTPTransport.updateChecks,
+            currentVersion: updateVersion,
             settings: settings, stateStore: UpdateStateStore(files: dataFiles), clock: clock,
             scheduler: updateScheduler, mainThread: mainThread,
             releasePage: suppliedReleasePage ?? GTKReleasePageOpener())
@@ -529,9 +534,12 @@ final class LinuxEnvironment {
         self.focusTracker = focusTracker
         paths = LinuxPaths(environment: environment)
         firstRun = LinuxFirstRunState(paths: paths)
-        portal = LinuxPortalTransport(busAddress: environment["DBUS_SESSION_BUS_ADDRESS"])
-        let portalWindow = PortalWindow(application: application)
         let desktop = session.currentSession()
+        portal = LinuxPortalTransport(busAddress: environment["DBUS_SESSION_BUS_ADDRESS"],
+            identity: desktop == .gnomeWayland || desktop == .gnomeX11 ? .registerHost : .automatic)
+        let portalWindow = PortalWindow(application: application)
+        gnomeStartup = GnomeStartup(session: desktop, paths: paths, log: log,
+            transport: portal, parent: portalWindow.parent)
         remoteDesktop = RemoteDesktopPasteInjector(transport: portal,
             tokens: PortalTokenStore(paths: paths),
             session: desktop, mainThread: mainThread, parent: portalWindow.parent)
@@ -554,7 +562,8 @@ final class LinuxEnvironment {
                 migration = .none
             }
             hotkey = PortalHotkeyBackend(transport: portal, fallback: fallback,
-                runner: runner, migration: migration, mainThread: mainThread, parent: portalWindow.parent)
+                runner: runner, migration: migration, mainThread: mainThread, startup: gnomeStartup,
+                parent: portalWindow.parent)
         }
     }
 
@@ -794,7 +803,7 @@ final class LinuxEnvironment {
                     general: self.generalSettingsModel, shortcuts: self.shortcutsSettingsModel,
                     rememberedValues: self.rememberedValuesSettingsModel,
                     delivery: self.deliverySettingsModel, updates: self.updateSettingsModel,
-                    session: self.session.currentSession(),
+                    session: self.session.currentSession(), login: self.loginSettings,
                     makeAssistant: { [weak self] in
                         guard let self, !self.isShutDown else { return nil }
                         let syncKey = (self.currentLibraryGraph?.sync?.accounts).map { accounts in

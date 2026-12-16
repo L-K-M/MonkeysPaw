@@ -97,6 +97,7 @@ final class FakePortal {
     var holdSessionClose = false
     private var heldCloses: [OpaquePointer] = []
     private(set) var ordinaryCalls: [Call] = []
+    private(set) var hostRegistrations: [(sender: String, appID: String)] = []
     private(set) var propertyCalls: [(sender: String, interface: String, name: String)] = []
     private(set) var sessionOwners: [String: String] = [:]
     private var starts = 0
@@ -133,6 +134,8 @@ final class FakePortal {
 
     init(address: String, globalShortcuts: UInt32? = 2, remoteDesktop: UInt32? = 2) throws {
         versions = [:]
+        versions["org.freedesktop.portal.Background"] = 2
+        versions["org.freedesktop.host.portal.Registry"] = 1
         if let globalShortcuts { versions["org.freedesktop.portal.GlobalShortcuts"] = globalShortcuts }
         if let remoteDesktop { versions["org.freedesktop.portal.RemoteDesktop"] = remoteDesktop }
         let box = ConnectionBox()
@@ -420,6 +423,14 @@ final class FakePortal {
             g_dbus_method_invocation_return_value(invocation, Self.variant(body))
             return
         }
+        if method == "Register" {
+            let id = g_variant_get_child_value(parameters, 0)!
+            defer { g_variant_unref(id) }
+            XCTAssertFalse(propertyCalls.contains { $0.sender == sender })
+            hostRegistrations.append((sender, String(cString: g_variant_get_string(id, nil))))
+            g_dbus_method_invocation_return_value(invocation, nil)
+            return
+        }
         if method == "Close" {
             closedPaths.append(path)
             if sessionOwners[path] != nil {
@@ -433,7 +444,7 @@ final class FakePortal {
             g_dbus_method_invocation_return_value(invocation, nil)
             return
         }
-        if behavior == .sessions, method != "CreateSession" {
+        if behavior == .sessions, method != "CreateSession", method != "RequestBackground" {
             let session = g_variant_get_child_value(parameters, 0)!
             defer { g_variant_unref(session) }
             let handle = String(cString: g_variant_get_string(session, nil))
@@ -565,6 +576,14 @@ final class FakePortal {
             <method name='GetServerInformation'><arg type='s' direction='out'/><arg type='s' direction='out'/>
               <arg type='s' direction='out'/><arg type='s' direction='out'/></method>
             <method name='CloseNotification'><arg type='u' direction='in'/></method>
+          </interface>
+          <interface name='org.freedesktop.host.portal.Registry'>
+            <method name='Register'><arg type='s' direction='in'/><arg type='a{sv}' direction='in'/></method>
+          </interface>
+          <interface name='org.freedesktop.portal.Background'>
+            <property name='version' type='u' access='read'/>
+            <method name='RequestBackground'><arg type='s' direction='in'/><arg type='a{sv}' direction='in'/>
+              <arg type='o' direction='out'/></method>
           </interface>
           <interface name='org.freedesktop.portal.GlobalShortcuts'>
             <property name='version' type='u' access='read'/>

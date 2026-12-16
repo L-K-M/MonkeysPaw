@@ -223,6 +223,7 @@ enum LinuxStrings {
     static let portalSessionLost = "Portal session closed. Allow access again, then run Test paste"
     static let portalTokenWriteFailed = "Keyboard access granted, but consent could not be saved. Check data-directory permissions"
     static let shortcutAllow = "Allow a global shortcut in Setup; you choose the keys"
+    static let restoringShortcuts = "Reconnecting your shortcuts…"
     static let shortcutSessionLost = "Shortcut session closed. Allow the shortcut again in Setup"
     static let shortcutCancelled = "Shortcut consent cancelled or denied. Use Setup to try again"
     static let shortcutMigrationBlocked = "Disable the existing Monkey's Paw toggle or repeat binding in GNOME Settings, then retry in Setup"
