@@ -34,7 +34,7 @@ class AndroidPackagingTests(unittest.TestCase):
         self.gradle.write_text('versionName = "0.1.0"\nversionCode = 7\n')
         for file in ("gradle-wrapper.jar", "gradle-wrapper.properties"):
             (self.root / "android/gradle/wrapper" / file).write_text("fixture\n")
-        platform = self.sdk / "platforms/android-37.0/android.jar"
+        platform = self.sdk / "platforms/android-37.1/android.jar"
         platform.parent.mkdir(parents=True)
         platform.write_text("fixture\n")
         self.executable(self.sdk / "build-tools/36.0.0/aapt2", '#!/bin/sh\nexit 0\n')
@@ -133,7 +133,7 @@ if os.environ.get("FAKE_FAILURE") != "missing-apk":
         self.assert_rejected_before_build("requires JDK 17+", FAKE_JDK_VERSION="11")
 
     def test_missing_platform_and_build_tools_fail_before_wrapper(self):
-        for path, reason in (("platforms/android-37.0/android.jar", "missing Android SDK platform"),
+        for path, reason in (("platforms/android-37.1/android.jar", "missing Android SDK platform"),
                              ("build-tools/36.0.0/aapt2", "missing Android SDK build tools")):
             file = self.sdk / path
             file.rename(file.with_suffix(".saved"))

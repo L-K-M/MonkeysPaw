@@ -85,7 +85,7 @@ image job in CI builds and exercises the container.
 Android uses the checked-in Gradle wrapper and JDK 17 in CI. JDK 21 can run
 the local build; both modules target Java/Kotlin 17 without downloading a
 toolchain. Set `ANDROID_HOME` to your SDK or use ignored
-`android/local.properties`; install `platforms;android-37.0` and
+`android/local.properties`; install `platforms;android-37.1` and
 `build-tools;36.0.0`. On this host the SDK is `/home/paseo/Android/Sdk` and
 the JDK is `/opt/java/openjdk`. From `android/`, the gate is
 `./gradlew :core:test testDebugUnitTest lintDebug assembleDebug assembleRelease`.
