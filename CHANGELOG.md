@@ -7,6 +7,8 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-17
+
 ### Linux
 
 - On GNOME, you can enable **Start at login** in Settings → General.
@@ -170,6 +172,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   and backup/restore. This release preparation does not establish acceptance;
   see the [v1.0 sign-off ledger](docs/platform/m12-acceptance.md).
 
-[Unreleased]: https://github.com/L-K-M/MonkeysPaw/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/L-K-M/MonkeysPaw/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/L-K-M/MonkeysPaw/releases/tag/v1.1.0
 [1.0.1]: https://github.com/L-K-M/MonkeysPaw/releases/tag/v1.0.1
 [1.0.0]: https://github.com/L-K-M/MonkeysPaw/releases/tag/v1.0.0
