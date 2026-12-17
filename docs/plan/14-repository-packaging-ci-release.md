@@ -336,7 +336,7 @@ Rollout by milestone:
   route per user; `server-image` deploys through `./update.sh` instead.
 - **Local Android packaging.** `scripts/package-android.sh [version]` builds
   `:app:assembleRelease` through `android/gradlew` with two workers. It
-  requires executable wrapper/JDK 17+ tools, SDK platform `android-37.0`
+  requires executable wrapper/JDK 17+ tools, SDK platform `android-37.1`
   and build tools `36.0.0`; SDK downloads are disabled. `JAVA_HOME` selects
   the JDK; `sdk.dir` in `android/local.properties` takes precedence over
   `ANDROID_HOME`/`ANDROID_SDK_ROOT`. The default version is committed; an

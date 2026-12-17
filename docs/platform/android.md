@@ -99,7 +99,7 @@ cd android
 ```
 
 This uses JDK 21 locally; CI uses Temurin 17 and the default Google Maven
-endpoint. Install `platforms;android-37.0` and `build-tools;36.0.0` first.
+endpoint. Install `platforms;android-37.1` and `build-tools;36.0.0` first.
 From the repository root, `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests`
 passed all 87 tests; add `-p test_android_version.py -v` to isolate the 11
 version-hook/engine tests. Preserve the JUnit summaries before deleting

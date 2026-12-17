@@ -3,7 +3,7 @@
 # Usage: scripts/package-android.sh [version] | --check | --help
 # Uses the committed version by default; accepts [v]X.Y.Z[-prerelease] with
 # the same numeric core. versionCode remains the committed integer.
-# Requires the checked-in wrapper, JDK 17+, SDK platform android-37.0 and
+# Requires the checked-in wrapper, JDK 17+, SDK platform android-37.1 and
 # build-tools 36.0.0. Set JAVA_HOME and ANDROID_HOME, or use sdk.dir in
 # android/local.properties. --check validates configuration without building.
 set -euo pipefail
@@ -63,7 +63,7 @@ print(re.sub(r"\\(.)", r"\1", entries[-1]) if entries else
 PY
 )" || fail 'could not read Android SDK configuration'
 [[ -n "$sdk" && -d "$sdk" ]] || fail 'missing Android SDK (set ANDROID_HOME or android/local.properties sdk.dir)'
-[[ -f "$sdk/platforms/android-37.0/android.jar" ]] || fail 'missing Android SDK platform: platforms;android-37.0'
+[[ -f "$sdk/platforms/android-37.1/android.jar" ]] || fail 'missing Android SDK platform: platforms;android-37.1'
 [[ -x "$sdk/build-tools/36.0.0/aapt2" ]] || fail 'missing Android SDK build tools: build-tools;36.0.0'
 if command -v sha256sum >/dev/null 2>&1; then
   checksum=(sha256sum)

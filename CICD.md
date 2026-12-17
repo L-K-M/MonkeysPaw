@@ -184,7 +184,7 @@ with its archives and verify it before installing.
 
 `scripts/package-android.sh [version]` builds the signed release APK via the
 checked-in wrapper with two workers. It requires JDK 17+, SDK platform
-`android-37.0` and build tools `36.0.0`; SDK downloads are disabled. Set `JAVA_HOME`
+`android-37.1` and build tools `36.0.0`; SDK downloads are disabled. Set `JAVA_HOME`
 and `ANDROID_HOME`, or use `sdk.dir` in `android/local.properties`. `--check`
 checks configuration without running Gradle. The optional version accepts
 `[v]X.Y.Z[-prerelease]` with the committed numeric core. It passes the full

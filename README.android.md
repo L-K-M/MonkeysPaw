@@ -95,7 +95,7 @@ provider, keyboard, clipboard and upgrade checks remain owner-run.
 
 ## Build and troubleshoot
 
-For a local APK, install JDK 17+ and SDK `platforms;android-37.0` plus
+For a local APK, install JDK 17+ and SDK `platforms;android-37.1` plus
 `build-tools;36.0.0`, set JAVA_HOME/ANDROID_HOME, then run
 `scripts/build.sh android --no-open`. CI uses JDK 17; JDK 21 also works locally.
 The wrapper gate is `android/gradlew -p android :core:test testDebugUnitTest

@@ -118,7 +118,7 @@ androidComponents.onVariants { variant ->
 
 android {
     namespace = "ch.lkmc.monkeyspaw"
-    compileSdkVersion("android-37.0")
+    compileSdkVersion("android-37.1")
 
     defaultConfig {
         applicationId = "ch.lkmc.monkeyspaw"

@@ -34,7 +34,7 @@ the AGP 9 deadlock in Kararead's `DEPENDABOT.md`.
 | Item | Choice |
 |---|---|
 | Build | Catalog-pinned AGP and Kotlin, checked-in Gradle wrapper, JDK 17 in CI (JDK 21 also works locally). No `kotlin-android` plugin: AGP 9 has built-in Kotlin. |
-| SDK | `minSdk = 26`, `targetSdk = 37`, `compileSdkVersion("android-37.0")` with `android.suppressUnsupportedCompileSdk=37` |
+| SDK | `minSdk = 26`, `targetSdk = 37`, `compileSdkVersion("android-37.1")` with `android.suppressUnsupportedCompileSdk=37` |
 | UI | Catalog-pinned Jetpack Compose BOM, Material 3, single activity + entry activities |
 | DI | Catalog-pinned Hilt and KSP; graph wiring starts with app data drivers in M8 K12. |
 | Serialization | kotlinx.serialization (JSON); snakeyaml-engine 3.x for front matter (kaml is archived) |
@@ -468,7 +468,7 @@ risk, so it is contained by contract:
   - `gradle/actions/wrapper-validation`, Temurin 17, `setup-gradle` (root
     `android`), on `ubuntu-24.04` with a 45-minute timeout. Actions are
     SHA-pinned, checkouts discard credentials, and permissions are
-    `contents: read`. SDK packages are explicitly `platforms;android-37.0`
+    `contents: read`. SDK packages are explicitly `platforms;android-37.1`
     and `build-tools;36.0.0`.
   - One invocation: `./gradlew :core:test testDebugUnitTest lintDebug assembleDebug assembleRelease`
     on every PR to prove JVM compatibility, lint and R8.
@@ -527,7 +527,7 @@ risk, so it is contained by contract:
     annotated tag. Hook/commit/tag and rollback proofs run in disposable
     fixture repositories, never in an implementation checkout (§20 F19).
 - **Local packaging.** `scripts/package-android.sh [version]` uses the
-  checked-in wrapper, JDK 17+, SDK platform `android-37.0`, and build tools
+  checked-in wrapper, JDK 17+, SDK platform `android-37.1`, and build tools
   `36.0.0`, with two workers and SDK downloads disabled. Set `JAVA_HOME` and
   `ANDROID_HOME`, or use `android/local.properties`'s `sdk.dir`. It stages
   the signed release APK and checksum under `dist/`; `--check` validates
