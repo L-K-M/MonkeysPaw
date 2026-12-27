@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata for software centers. scripts/build-flatpak.sh fills in
+     the version and the date and adds the file to the Flatpak. -->
+<component type="desktop-application">
+  <id>ch.lkmc.monkeyspaw</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Unlicense</project_license>
+  <name>Monkey's Paw</name>
+  <summary>Pick a prompt and fill its placeholders</summary>
+  <description>
+    <p>
+      Monkey's Paw keeps your prompts as Markdown files. Pick one, fill in
+      its placeholders, and it pastes the result into the field you were
+      typing in or copies it.
+    </p>
+    <p>
+      An optional assistant writes and reviews prompts, and you can sync
+      them through a server of your own.
+    </p>
+  </description>
+  <developer id="ch.lkmc">
+    <name>L-K-M</name>
+  </developer>
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <url type="homepage">https://github.com/L-K-M/MonkeysPaw</url>
+  <url type="bugtracker">https://github.com/L-K-M/MonkeysPaw/issues</url>
+  <launchable type="desktop-id">ch.lkmc.monkeyspaw.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
