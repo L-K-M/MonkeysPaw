@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Linux
+
+- Releases include an rpm for Fedora and openSUSE. It installs the same files
+  as the deb.
+- The Flatpak carries its description and version, so software centers and
+  `flatpak list` show them.
+
 ## [1.1.0] - 2026-12-17
 
 ### Linux

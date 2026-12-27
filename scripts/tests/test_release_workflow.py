@@ -23,7 +23,7 @@ CI_JOBS = dict(re.findall(r"^  ([\w-]+):\n(.*?)(?=^  [\w-]+:\n|\Z)",
 class ArtifactLookupTests(unittest.TestCase):
     def test_round_trips_use_the_upload_step_output(self):
         for jobs, names in ((CI_JOBS, ("flatpak", "android")),
-                            (JOBS, ("linux", "flatpak", "macos", "android-build"))):
+                            (JOBS, ("linux", "flatpak", "rpm", "macos", "android-build"))):
             for name in names:
                 with self.subTest(job=name, release=jobs is JOBS):
                     job = jobs[name]
@@ -32,9 +32,10 @@ class ArtifactLookupTests(unittest.TestCase):
                     self.assertIn("artifact-id: ${{ steps.upload.outputs.artifact-id }}", job)
 
     def test_consumers_use_the_verified_producer_ids(self):
-        self.assertIn("artifact-id: ${{ needs.deb.outputs.artifact_id }}", CI_JOBS["flatpak"])
+        for consumer in ("flatpak", "rpm"):
+            self.assertIn("artifact-id: ${{ needs.deb.outputs.artifact_id }}", CI_JOBS[consumer])
         self.assertIn("artifact_id: ${{ steps.upload.outputs.artifact-id }}", CI_JOBS["deb"])
-        for producer in ("linux", "flatpak", "macos", "android-build"):
+        for producer in ("linux", "flatpak", "rpm", "macos", "android-build"):
             self.assertIn("artifact_id: ${{ steps.upload.outputs.artifact-id }}", JOBS[producer])
             for consumer in ("artifacts", "publish"):
                 self.assertIn(f"${{{{ needs.{producer}.outputs.artifact_id }}}}", JOBS[consumer])
@@ -174,7 +175,8 @@ class ReleasePolicyTests(unittest.TestCase):
         names = re.findall(r"^          name: (.+)$", SOURCE, re.MULTILINE)
         selected = {name for name in names if fnmatch.fnmatchcase(name, "MonkeysPaw-release-*")}
         self.assertEqual(selected, {"MonkeysPaw-release-deb", "MonkeysPaw-release-macos",
-                                    "MonkeysPaw-release-android", "MonkeysPaw-release-flatpak"})
+                                    "MonkeysPaw-release-android", "MonkeysPaw-release-flatpak",
+                                    "MonkeysPaw-release-rpm"})
         report_step = JOBS["android-build"].split("      - name: Upload Android reports on failure\n", 1)[1]
         self.assertIn("if: failure()", report_step)
         report = re.search(r"^          name: (.+)$", report_step, re.MULTILINE)[1]
@@ -260,10 +262,12 @@ class ReleaseAssetTests(unittest.TestCase):
         self.version = version
         self.deb = f"monkeyspaw_{version.replace('-', '~')}_amd64.deb"
         self.bundle = f"monkeyspaw_{self.version}_x86_64.flatpak"
+        self.rpm = f"monkeyspaw-{version.replace('-', '~')}-1.x86_64.rpm"
         self.apk = f"monkeyspaw-v{self.version}.apk"
         self.groups = {
             f"{self.deb}.sha256": [self.deb],
             f"{self.bundle}.sha256": [self.bundle],
+            f"{self.rpm}.sha256": [self.rpm],
             f"MonkeysPaw-{self.version}.sha256": [f"MonkeysPaw-{self.version}.zip",
                                                     f"MonkeysPaw-{self.version}.dmg"],
             f"{self.apk}.sha256": [self.apk],
@@ -277,7 +281,7 @@ class ReleaseAssetTests(unittest.TestCase):
             (self.dist / manifest).write_text("".join(lines))
         self.env.update({
             "VERSION": self.version, "RELEASE_TAG": f"v{self.version}", "DEB_FILE": self.deb,
-            "BUNDLE_FILE": self.bundle, "APK_FILE": self.apk,
+            "BUNDLE_FILE": self.bundle, "RPM_FILE": self.rpm, "APK_FILE": self.apk,
         })
 
     def run_step(self, job, name):
@@ -292,7 +296,7 @@ class ReleaseAssetTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse(self.calls.exists(), "An invalid set reached draft creation")
 
-    def test_seven_desktop_assets_plus_android_pair_pass_assembly_and_draft_creation(self):
+    def test_nine_desktop_assets_plus_android_pair_pass_assembly_and_draft_creation(self):
         result = self.run_step("artifacts", "Require every asset and verify checksums")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         result = self.run_step("publish", "Create draft and attach every asset")
@@ -328,6 +332,8 @@ class ReleaseAssetTests(unittest.TestCase):
                     "signature does not establish publisher identity", "/docs/platform/android.md",
                     "Linux x86_64", "GNOME Platform 50", ".flatpak.sha256",
                     "sha256sum -c <bundle>.sha256", "flatpak install --user ./<bundle>",
+                    "sha256sum -c <package>.sha256", "sudo dnf install ./<package>",
+                    "sudo zypper install --allow-unsigned-rpm ./<package>",
                     "one active native or Flatpak installation", "home directory", "copy fallback",
                 ):
                     self.assertIn(guidance, notes)
@@ -337,7 +343,7 @@ class ReleaseAssetTests(unittest.TestCase):
                 for flags in ("--verify-tag --draft", "--generate-notes", "--notes-file",
                               f"--prerelease={prerelease} --latest=false"):
                     self.assertIn(flags, create[0])
-                self.assertEqual(len(assets), 9)
+                self.assertEqual(len(assets), 11)
                 self.assertEqual(sorted(arg for arg in create[0].split() if arg.startswith("dist/")),
                                  sorted(f"dist/{name}" for name in assets))
                 self.assertEqual({file.name: file.read_bytes() for file in self.dist.iterdir()}, assets)
@@ -356,6 +362,11 @@ class ReleaseAssetTests(unittest.TestCase):
     def test_pre_flatpak_asset_set_cannot_be_published(self):
         (self.dist / self.bundle).unlink()
         (self.dist / f"{self.bundle}.sha256").unlink()
+        self.assert_blocked()
+
+    def test_pre_rpm_asset_set_cannot_be_published(self):
+        (self.dist / self.rpm).unlink()
+        (self.dist / f"{self.rpm}.sha256").unlink()
         self.assert_blocked()
 
     def test_assembly_and_publication_asset_assertions_are_identical(self):
@@ -410,7 +421,7 @@ class ReleaseAssetTests(unittest.TestCase):
                     self.assert_blocked()
                     file.write_text(original)
 
-    def test_draft_download_must_match_all_nine_files(self):
+    def test_draft_download_must_match_all_eleven_files(self):
         downloaded = self.root / "release-assets"
         downloaded.mkdir()
         for file in self.dist.iterdir():

@@ -39,6 +39,7 @@ jobs:
       linux-app: ${{ steps.select.outputs.linux-app }}
       deb: ${{ steps.select.outputs.deb }}
       flatpak: ${{ steps.select.outputs.flatpak }}
+      rpm: ${{ steps.select.outputs.rpm }}
       android: ${{ steps.select.outputs.android }}
       android-sync: ${{ steps.select.outputs.android-sync }}
       core-macos: ${{ steps.select.outputs.core-macos }}
@@ -548,6 +549,40 @@ jobs:
           rm -rf -- "$XDG_DATA_HOME" "$XDG_RUNTIME_DIR" "$HOME/.var/app/$APP_ID" \
             "$RUNNER_TEMP/monkeyspaw-tested-deb" "$RUNNER_TEMP/flatpak-ci-roundtrip"
           rm -f -- "$RUNNER_TEMP/monkeyspaw-flatpak-userns"
+
+  rpm:
+    name: RPM from the tested deb on Fedora and openSUSE
+    needs: [changes, deb]
+    if: needs.changes.outputs.rpm == 'true'
+    # The bare runner provides the Docker daemon for the installation tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      DEB_FILE: 'monkeyspaw_0.1.0~beta.1_amd64.deb'
+      RPM_FILE: 'monkeyspaw-0.1.0~beta.1-1.x86_64.rpm'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch this run's tested Debian package
+        uses: ./.github/actions/download-uploaded-artifact
+        with:
+          artifact-id: ${{ needs.deb.outputs.artifact_id }}
+          path: ${{ runner.temp }}/monkeyspaw-tested-deb
+      - name: Repack the explicit tested deb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm shellcheck
+          shellcheck scripts/build-rpm.sh scripts/test-rpm.sh
+          (cd "$RUNNER_TEMP/monkeyspaw-tested-deb" && sha256sum -c "$DEB_FILE.sha256")
+          scripts/build-rpm.sh "$RUNNER_TEMP/monkeyspaw-tested-deb/$DEB_FILE" dist
+      - name: Install it on Fedora and openSUSE
+        run: scripts/test-rpm.sh "dist/$RPM_FILE" monkeyspaw --version
 
   android:
     name: Android JVM tests, lint and APKs

@@ -10,7 +10,7 @@ trap 'exit 143' TERM
 mkdir -p "$fixture/repo/scripts" "$fixture/repo/flatpak" "$fixture/bin" \
     "$fixture/input" "$fixture/tmp" "$fixture/payload/DEBIAN"
 cp "$checkout/scripts/build-flatpak.sh" "$checkout/scripts/check-version.py" "$fixture/repo/scripts/"
-cp "$checkout/flatpak/ch.lkmc.monkeyspaw.yml" "$fixture/repo/flatpak/"
+cp "$checkout/flatpak/ch.lkmc.monkeyspaw.yml" "$checkout/flatpak/ch.lkmc.monkeyspaw.metainfo.xml" "$fixture/repo/flatpak/"
 REAL_DPKG_DEB="$(command -v dpkg-deb)"
 REAL_SHA256SUM="$(command -v sha256sum)"
 export REAL_DPKG_DEB REAL_SHA256SUM
@@ -123,6 +123,9 @@ grep -Fxq 'Exec=/app/bin/monkeyspaw --gapplication-service' \
 for notice in copyright Third-Party-Notices.txt; do
     cmp "$FAKE_FIXTURE/payload/usr/share/doc/monkeyspaw/$notice" "$build/files/share/doc/monkeyspaw/$notice"
 done
+metainfo="$build/files/share/metainfo/ch.lkmc.monkeyspaw.metainfo.xml"
+grep -Eq '<release version="0\.2\.0-rc-1" date="[0-9]{4}-[0-9]{2}-[0-9]{2}"/>' "$metainfo"
+if grep -q '@[A-Z]*@' "$metainfo"; then exit 38; fi
 diff -r "$FAKE_FIXTURE/payload/usr/share/icons" "$build/files/share/icons"
 diff -r "$FAKE_FIXTURE/payload/usr/share/monkeyspaw" "$build/files/share/monkeyspaw"
 if [[ "${FAKE_FAILURE:-}" == changed-binary ]]; then

@@ -18,7 +18,7 @@ changes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(changes)
 
 ALL = frozenset({
-    "core-linux", "linux-app", "deb", "flatpak", "android", "android-sync", "core-macos", "macos-app",
+    "core-linux", "linux-app", "deb", "flatpak", "rpm", "android", "android-sync", "core-macos", "macos-app",
     "macos-artifacts", "server", "server-image", "compose-smoke",
 })
 SWIFT = ALL - {"android", "android-sync"}
@@ -28,9 +28,9 @@ SERVER = frozenset({"server", "server-image", "compose-smoke", "android-sync"})
 IMAGE = frozenset({"server-image", "compose-smoke", "android-sync"})
 
 
-def with_flatpak(jobs):
-    """The Flatpak job repacks the deb, so any deb selection includes it."""
-    return jobs | {"flatpak"} if "deb" in jobs else jobs
+def with_repacks(jobs):
+    """The Flatpak and rpm jobs repack the deb, so any deb selection includes them."""
+    return jobs | {"flatpak", "rpm"} if "deb" in jobs else jobs
 
 
 class SelectionTests(unittest.TestCase):
@@ -148,6 +148,9 @@ class SelectionTests(unittest.TestCase):
             "scripts/tests/test-build-deb.sh": frozenset({"core-linux", "deb"}),
             "scripts/flatpak-smoke.py": frozenset({"core-linux", "deb", "flatpak"}),
             "flatpak/ch.lkmc.monkeyspaw.yml": frozenset({"deb", "flatpak"}),
+            "rpm/monkeyspaw.spec": frozenset({"deb", "rpm"}),
+            "scripts/build-rpm.sh": frozenset({"deb", "rpm"}),
+            "scripts/test-rpm.sh": frozenset({"deb", "rpm"}),
             # A new test may run in any job; it selects everything until mapped.
             "scripts/tests/test_future.py": ALL,
             "README.md": frozenset({"core-linux", "deb"}),
@@ -160,7 +163,7 @@ class SelectionTests(unittest.TestCase):
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
-                self.assertEqual(changes.select_jobs("pull_request", [path]), with_flatpak(expected))
+                self.assertEqual(changes.select_jobs("pull_request", [path]), with_repacks(expected))
 
     def test_fail_open_paths(self):
         for path in (
@@ -214,7 +217,7 @@ class SelectionTests(unittest.TestCase):
         }
         for path, jobs in cases.items():
             with self.subTest(path=path):
-                self.assertEqual(changes.select_jobs("pull_request", [path]), with_flatpak(jobs))
+                self.assertEqual(changes.select_jobs("pull_request", [path]), with_repacks(jobs))
 
     def test_multiple_trees_union_their_jobs(self):
         self.assertEqual(changes.select_jobs("pull_request", [

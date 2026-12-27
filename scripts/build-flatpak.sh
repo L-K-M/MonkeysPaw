@@ -82,6 +82,10 @@ sed -i -e 's@^Exec=/usr/bin/monkeyspaw\([[:space:]]\|$\)@Exec=monkeyspaw\1@' \
 sed -i 's|^Exec=/usr/bin/monkeyspaw --gapplication-service$|Exec=/app/bin/monkeyspaw --gapplication-service|' "$service"
 grep -Fxq 'Exec=monkeyspaw %u' "$desktop" || die 'Deb desktop must forward one URI with %u'
 grep -Fxq 'MimeType=x-scheme-handler/monkeyspaw;' "$desktop" || die 'Deb desktop has no invite URI handler'
+# Software centers and `flatpak list` read the version from here.
+mkdir -p "$WORK/stage/share/metainfo"
+sed -e "s|@VERSION@|$VERSION|" -e "s|@DATE@|$(date -u +%F)|" "$ROOT/flatpak/$APP_ID.metainfo.xml" \
+    > "$WORK/stage/share/metainfo/$APP_ID.metainfo.xml"
 cp "$ROOT/flatpak/$APP_ID.yml" "$WORK/$APP_ID.yml"
 
 flatpak-builder --user --arch=x86_64 --disable-rofiles-fuse \

@@ -29,7 +29,7 @@ your guide:
 | macOS 14+ | [dmg/zip, Accessibility and menu-bar app](README.mac.md) |
 | GNOME | [Portal or explicit native fallback shortcuts](README.gnome.md) |
 | KDE Plasma | [Native/portal shortcut choice and paste](README.kde.md) |
-| Linux X11, wlroots or Flatpak | [deb/bundle installation and limits](README.linux.md) |
+| Linux X11, wlroots or Flatpak | [deb, rpm and bundle installation and limits](README.linux.md) |
 | Android API 26+ | [APK, keyboard, tile, selection and share](README.android.md) |
 
 macOS packaging is ad-hoc signed by default, without notarization. Android
