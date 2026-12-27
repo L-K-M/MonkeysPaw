@@ -110,6 +110,6 @@ app ID. Anyone with that key can sign an APK that updates your installation
 and retains its data. The signature does not establish publisher identity.
 Changing the signer breaks that upgrade path. See the
 [signing decision](docs/decisions/0001-android-zero-secret-signing.md).
-The release workflow distributes deb, Flatpak bundle, macOS archives and APK;
+The release workflow distributes deb, rpm, Flatpak bundle, macOS archives and APK;
 Flathub supplies the Flatpak runtime, not this app. No store publication or
 additional signing channel is asserted here.

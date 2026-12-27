@@ -9,7 +9,7 @@ import subprocess
 
 
 JOBS = (
-    "core-linux", "linux-app", "deb", "flatpak", "android", "android-sync", "core-macos", "macos-app",
+    "core-linux", "linux-app", "deb", "flatpak", "rpm", "android", "android-sync", "core-macos", "macos-app",
     "macos-artifacts", "server", "server-image", "compose-smoke",
 )
 ALL_JOBS = frozenset(JOBS)
@@ -94,6 +94,8 @@ FILES = {
     "scripts/build-flatpak.sh": frozenset({"core-linux", "deb", "flatpak"}),
     "scripts/tests/test-build-flatpak.sh": frozenset({"core-linux", "deb", "flatpak"}),
     "scripts/tests/test-build-deb.sh": frozenset({"core-linux", "deb"}),
+    "scripts/build-rpm.sh": frozenset({"deb", "rpm"}),
+    "scripts/test-rpm.sh": frozenset({"deb", "rpm"}),
     "scripts/flatpak-smoke.py": frozenset({"core-linux", "deb", "flatpak"}),
     "scripts/ci-changes.py": ALL_JOBS,
     "scripts/tests/test_ci_changes.py": ALL_JOBS,
@@ -122,6 +124,7 @@ PREFIXES = (
     ("deploy/nginx-proxy-manager/", SERVER_JOBS),
     ("android/", frozenset({"android", "android-sync"})),
     ("flatpak/", frozenset({"deb", "flatpak"})),
+    ("rpm/", frozenset({"deb", "rpm"})),
     # Upstream license texts for the bundled notices.
     ("scripts/licenses/", MACOS_JOBS | IMAGE_JOBS | {"deb"}),
     ("docs/", frozenset()),
@@ -146,8 +149,8 @@ def select_jobs(event_name, paths):
     if event_name != "pull_request":
         return ALL_JOBS
     selected = frozenset().union(*(jobs_for_path(path) for path in paths))
-    # Every deb change also changes the Flatpak bundle built from it.
-    return selected | {"flatpak"} if "deb" in selected else selected
+    # Every deb change also changes the Flatpak bundle and the rpm built from it.
+    return selected | {"flatpak", "rpm"} if "deb" in selected else selected
 
 
 def changed_paths(base, head):

@@ -18,6 +18,9 @@ on:
       - packaging/**
       - flatpak/**
       - scripts/build-flatpak.sh
+      - rpm/**
+      - scripts/build-rpm.sh
+      - scripts/test-rpm.sh
       - scripts/flatpak-smoke.py
       - scripts/package-macos.sh
       - scripts/package-android.sh
@@ -292,6 +295,67 @@ jobs:
             "$RUNNER_TEMP/monkeyspaw-tested-deb" "$RUNNER_TEMP/flatpak-roundtrip" "$HOME/.var/app/$APP_ID"
           rm -f -- "$RUNNER_TEMP/monkeyspaw-flatpak-userns"
 
+  rpm:
+    name: Repack the release deb as an rpm
+    needs: [tests, verify, linux]
+    # The bare runner provides the Docker daemon for the installation tests.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      DEB_FILE: ${{ needs.linux.outputs.deb_file }}
+    outputs:
+      rpm_file: ${{ steps.package.outputs.rpm_file }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the exact release deb and checksum
+        uses: ./.github/actions/download-uploaded-artifact
+        with:
+          artifact-id: ${{ needs.linux.outputs.artifact_id }}
+          path: ${{ runner.temp }}/monkeyspaw-tested-deb
+      - name: Repack the exact release deb
+        id: package
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm
+          (cd "$RUNNER_TEMP/monkeyspaw-tested-deb" && sha256sum --strict -c "$DEB_FILE.sha256")
+          scripts/build-rpm.sh "$RUNNER_TEMP/monkeyspaw-tested-deb/$DEB_FILE" dist
+          deb_version=$(dpkg-deb --field "$RUNNER_TEMP/monkeyspaw-tested-deb/$DEB_FILE" Version)
+          rpm_file="monkeyspaw-$deb_version-1.x86_64.rpm"
+          (cd dist && sha256sum "$rpm_file" > "$rpm_file.sha256")
+          echo "rpm_file=$rpm_file" >> "$GITHUB_OUTPUT"
+      - name: Install it on Fedora and openSUSE
+        env:
+          RPM_FILE: ${{ steps.package.outputs.rpm_file }}
+        run: scripts/test-rpm.sh "dist/$RPM_FILE" monkeyspaw --version
+      - name: Upload the verified rpm and checksum
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MonkeysPaw-release-rpm
+          path: |
+            dist/${{ steps.package.outputs.rpm_file }}
+            dist/${{ steps.package.outputs.rpm_file }}.sha256
+          if-no-files-found: error
+          retention-days: 3
+      - name: Download the uploaded rpm artifact
+        uses: ./.github/actions/download-uploaded-artifact
+        with:
+          artifact-id: ${{ steps.upload.outputs.artifact-id }}
+          path: ${{ runner.temp }}/rpm-roundtrip
+      - name: Byte-compare against original rpm outputs
+        env:
+          RPM_FILE: ${{ steps.package.outputs.rpm_file }}
+        run: |
+          for file in "$RPM_FILE" "$RPM_FILE.sha256"; do
+            cmp "dist/$file" "$RUNNER_TEMP/rpm-roundtrip/$file"
+          done
+          (cd "$RUNNER_TEMP/rpm-roundtrip" && sha256sum --strict -c "$RPM_FILE.sha256")
+
   macos:
     name: Build release macOS artifacts
     needs: [tests, verify, linux]
@@ -443,7 +507,7 @@ jobs:
 
   artifacts:
     name: Verify all release assets
-    needs: [tests, verify, linux, flatpak, macos, android-build, server-images]
+    needs: [tests, verify, linux, flatpak, rpm, macos, android-build, server-images]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -452,6 +516,7 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
       DEB_FILE: ${{ needs.linux.outputs.deb_file }}
       BUNDLE_FILE: ${{ needs.flatpak.outputs.bundle_file }}
+      RPM_FILE: ${{ needs.rpm.outputs.rpm_file }}
       APK_FILE: ${{ needs.android-build.outputs.apk_file }}
     steps:
       - name: Assemble verified workflow artifacts
@@ -460,6 +525,7 @@ jobs:
           artifact-ids: >-
             ${{ needs.linux.outputs.artifact_id }},
             ${{ needs.flatpak.outputs.artifact_id }},
+            ${{ needs.rpm.outputs.artifact_id }},
             ${{ needs.macos.outputs.artifact_id }},
             ${{ needs.android-build.outputs.artifact_id }}
           merge-multiple: true
@@ -468,13 +534,14 @@ jobs:
         run: |
           for file in "$DEB_FILE" "$DEB_FILE.sha256" \
             "$BUNDLE_FILE" "$BUNDLE_FILE.sha256" \
+            "$RPM_FILE" "$RPM_FILE.sha256" \
             "MonkeysPaw-$VERSION.dmg" "MonkeysPaw-$VERSION.zip" "MonkeysPaw-$VERSION.sha256" \
             "$APK_FILE" "$APK_FILE.sha256"; do
             test -f "dist/$file" && test -s "dist/$file"
           done
           shopt -s nullglob dotglob
           files=(dist/*)
-          test "${#files[@]}" -eq 9 # Seven desktop assets plus APK/checksum.
+          test "${#files[@]}" -eq 11 # Nine desktop assets plus APK/checksum.
           # Require each manifest to cover its exact payloads, once, in package order.
           verify_manifest() {
             local manifest="$1" digest filename
@@ -488,9 +555,10 @@ jobs:
           }
           verify_manifest "$DEB_FILE.sha256" "$DEB_FILE"
           verify_manifest "$BUNDLE_FILE.sha256" "$BUNDLE_FILE"
+          verify_manifest "$RPM_FILE.sha256" "$RPM_FILE"
           verify_manifest "MonkeysPaw-$VERSION.sha256" "MonkeysPaw-$VERSION.zip" "MonkeysPaw-$VERSION.dmg"
           verify_manifest "$APK_FILE.sha256" "$APK_FILE"
-          (cd dist && sha256sum --strict -c "$DEB_FILE.sha256" "$BUNDLE_FILE.sha256" "MonkeysPaw-$VERSION.sha256" "$APK_FILE.sha256")
+          (cd dist && sha256sum --strict -c "$DEB_FILE.sha256" "$BUNDLE_FILE.sha256" "$RPM_FILE.sha256" "MonkeysPaw-$VERSION.sha256" "$APK_FILE.sha256")
 
   server-images:
     name: Build and smoke server image (${{ matrix.arch }})
@@ -639,7 +707,7 @@ jobs:
   publish:
     name: Publish verified draft
     # Both native image builds and smoke tests must pass before publishing.
-    needs: [tests, verify, linux, flatpak, macos, android-build, artifacts, server-images]
+    needs: [tests, verify, linux, flatpak, rpm, macos, android-build, artifacts, server-images]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'tag' && needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -652,6 +720,7 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
       DEB_FILE: ${{ needs.linux.outputs.deb_file }}
       BUNDLE_FILE: ${{ needs.flatpak.outputs.bundle_file }}
+      RPM_FILE: ${{ needs.rpm.outputs.rpm_file }}
       APK_FILE: ${{ needs.android-build.outputs.apk_file }}
       PRERELEASE: ${{ needs.verify.outputs.prerelease }}
     # No checkout or repository scripts execute with the write-enabled token.
@@ -662,6 +731,7 @@ jobs:
           artifact-ids: >-
             ${{ needs.linux.outputs.artifact_id }},
             ${{ needs.flatpak.outputs.artifact_id }},
+            ${{ needs.rpm.outputs.artifact_id }},
             ${{ needs.macos.outputs.artifact_id }},
             ${{ needs.android-build.outputs.artifact_id }}
           merge-multiple: true
@@ -670,13 +740,14 @@ jobs:
         run: |
           for file in "$DEB_FILE" "$DEB_FILE.sha256" \
             "$BUNDLE_FILE" "$BUNDLE_FILE.sha256" \
+            "$RPM_FILE" "$RPM_FILE.sha256" \
             "MonkeysPaw-$VERSION.dmg" "MonkeysPaw-$VERSION.zip" "MonkeysPaw-$VERSION.sha256" \
             "$APK_FILE" "$APK_FILE.sha256"; do
             test -f "dist/$file" && test -s "dist/$file"
           done
           shopt -s nullglob dotglob
           files=(dist/*)
-          test "${#files[@]}" -eq 9 # Seven desktop assets plus APK/checksum.
+          test "${#files[@]}" -eq 11 # Nine desktop assets plus APK/checksum.
           # Require each manifest to cover its exact payloads, once, in package order.
           verify_manifest() {
             local manifest="$1" digest filename
@@ -690,9 +761,10 @@ jobs:
           }
           verify_manifest "$DEB_FILE.sha256" "$DEB_FILE"
           verify_manifest "$BUNDLE_FILE.sha256" "$BUNDLE_FILE"
+          verify_manifest "$RPM_FILE.sha256" "$RPM_FILE"
           verify_manifest "MonkeysPaw-$VERSION.sha256" "MonkeysPaw-$VERSION.zip" "MonkeysPaw-$VERSION.dmg"
           verify_manifest "$APK_FILE.sha256" "$APK_FILE"
-          (cd dist && sha256sum --strict -c "$DEB_FILE.sha256" "$BUNDLE_FILE.sha256" "MonkeysPaw-$VERSION.sha256" "$APK_FILE.sha256")
+          (cd dist && sha256sum --strict -c "$DEB_FILE.sha256" "$BUNDLE_FILE.sha256" "$RPM_FILE.sha256" "MonkeysPaw-$VERSION.sha256" "$APK_FILE.sha256")
           cat > "$RUNNER_TEMP/android-release-notes.md" <<'NOTES'
           Android requires API 26 or later. Download the APK and its .apk.sha256 together and verify the checksum before sideloading. The release APK is signed and shrunk with R8.
 
@@ -701,6 +773,8 @@ jobs:
           Both Android variants use the same public signing key. The signature does not establish publisher identity; use artifacts from this repository's GitHub Release. See the [signing decision](https://github.com/L-K-M/MonkeysPaw/blob/main/docs/decisions/0001-android-zero-secret-signing.md) and [Android checks](https://github.com/L-K-M/MonkeysPaw/blob/main/docs/platform/android.md).
 
           The Flatpak bundle requires Linux x86_64, Flatpak and GNOME Platform 50. Download the .flatpak bundle and its .flatpak.sha256 together. Replace <bundle> with the downloaded bundle's filename: verify with `sha256sum -c <bundle>.sha256` before installing with `flatpak install --user ./<bundle>`.
+
+          The .rpm is for Fedora and openSUSE on x86_64. Verify it with `sha256sum -c <package>.sha256`, then install it with `sudo dnf install ./<package>` or `sudo zypper install --allow-unsigned-rpm ./<package>`.
 
           Use one active native or Flatpak installation per user. Keep your library under your home directory; sandbox delivery uses portals with a copy fallback.
           NOTES
@@ -719,7 +793,7 @@ jobs:
             cmp "$file" "$RUNNER_TEMP/release-assets/$(basename "$file")"
           done
           downloaded=("$RUNNER_TEMP/release-assets/"*)
-          test "${#downloaded[@]}" -eq 9 # Seven desktop assets plus APK/checksum.
+          test "${#downloaded[@]}" -eq 11 # Nine desktop assets plus APK/checksum.
       - name: Publish only after every comparison passes
         run: |
           latest=true

@@ -1,8 +1,9 @@
 # GNOME
 
-Install the [native Ubuntu 24.04+ deb](README.linux.md#native-deb) or the
+Install the [native Ubuntu 24.04+ deb](README.linux.md#native-deb), the
+[Fedora or openSUSE rpm](README.linux.md#native-rpm) or the
 [x86_64 Flatpak bundle](README.linux.md#flatpak). Use one active installation
-route per user: both use `ch.lkmc.monkeyspaw`. Read the default-on
+route per user; all use `ch.lkmc.monkeyspaw`. Read the default-on
 [update request disclosure](PRIVACY.md#desktop-update-requests) before launch.
 
 ## Start at login

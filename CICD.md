@@ -20,6 +20,11 @@ must show the encoded invite's destination and enabled Accept controls; a
 loopback recorder must receive no request before Accept. No invite is accepted
 by this proof, and no bearer or URI is logged. Browser association, real portal
 consent and focus behavior remain owner checks.
+The `rpm` job repacks the same tested deb with `scripts/build-rpm.sh` and installs
+the result in clean Fedora and openSUSE Tumbleweed containers with
+`scripts/test-rpm.sh`, which checks every linked library and runs
+`monkeyspaw --version`. `rpm/monkeyspaw.spec` lists the packaged files, so a file
+added to the deb fails that job until the spec names it.
 The Android job runs the five-task JVM/lint/debug/R8 gate, then stages and
 verifies the signed release APK/checksum as well as uploading the debug APK.
 Both workflows use `scripts/verify-android-release.py` to require the app ID,
@@ -58,6 +63,11 @@ binary, then emits `monkeyspaw_<full-version>_x86_64.flatpak` and
 Ubuntu runners, bounded bwrap/user-namespace setup, read-only tokens and
 cleanup that restores the original sysctl and removes sandbox state. GNOME 50
 unavailability or ABI failure blocks the run; no runtime fallback is selected.
+
+The release `rpm` job repacks that deb the same way, repeats the Fedora and
+openSUSE installations and emits `monkeyspaw-<deb-version>-1.x86_64.rpm` and
+`.rpm.sha256`. Ubuntu's libcurl versions its symbols and Fedora's does not, so
+the script drops that one generated requirement; the binary runs with either.
 
 Install or replace the downloaded bundle using the
 [Linux guide](README.linux.md#flatpak); a single-file bundle supplies no app
@@ -101,19 +111,20 @@ and byte-compares every file against its build outputs. The download retries
 once to allow the upload to become visible. Ordinary CI also round-trips its
 release APK/checksum and Flatpak bundle/checksum. Release assembly and
 publishing fetch the IDs from the verified packaging jobs. The assembly job
-requires exactly seven desktop assets (deb/checksum, Flatpak/checksum and dmg/zip/manifest)
-plus the two Android assets (APK/checksum), nine nonempty files in total.
+requires exactly nine desktop assets (deb/checksum, Flatpak/checksum, rpm/checksum
+and dmg/zip/manifest) plus the two Android assets (APK/checksum), eleven nonempty
+files in total.
 It rejects extra files, including hidden entries, and requires each checksum manifest to name
-every corresponding payload exactly once before checking all four manifests.
-Assembly and GitHub publishing require the verified Flatpak output and both
+every corresponding payload exactly once before checking all five manifests.
+Assembly and GitHub publishing require the verified Flatpak and rpm outputs and both
 native image build/smoke results. A failed image gate keeps the release
 unpublished. The publish job creates
-a draft with all nine assets, downloads them again from the release, and
+a draft with all eleven assets, downloads them again from the release, and
 byte-compares each before publishing. A failed upload or
 comparison leaves the release unpublished. Hyphenated tags are prereleases
 and are explicitly excluded from `latest`.
 Generated release notes link to `CHANGELOG.md` at the full release tag, retain
-Android checksum/sideload and public-signer guidance, and include Flatpak
+Android checksum/sideload and public-signer guidance, and include rpm and Flatpak
 checksum/install instructions and Linux x86_64/GNOME Platform 50 requirements.
 Assembly waits for both native image builds. Android failure reports use
 `MonkeysPaw-android-release-reports`, outside the release asset glob and

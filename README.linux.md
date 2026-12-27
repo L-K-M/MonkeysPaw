@@ -1,9 +1,9 @@
 # Linux
 
-Choose the native deb on Ubuntu 24.04+ (GTK 4.14), or the x86_64 Flatpak
-bundle using GNOME Platform 50. For shortcut setup, follow
-[GNOME](README.gnome.md) or [KDE](README.kde.md); ordinary X11 and wlroots
-manual shortcuts are below. Real compositor support still requires the
+Choose the native deb on Ubuntu 24.04+ (GTK 4.14), the native rpm on Fedora or
+openSUSE, or the x86_64 Flatpak bundle using GNOME Platform 50. For shortcut
+setup, follow [GNOME](README.gnome.md) or [KDE](README.kde.md); ordinary X11 and
+wlroots manual shortcuts are below. Real compositor support still requires the
 [owner checks](docs/platform/m7-acceptance.md).
 
 **Automatic update checks default on at first versioned launch.** GitHub sees
@@ -29,6 +29,24 @@ quitting the app. `libglib2.0-bin` supplies `gapplication`; recommended tools
 include `libsecret-tools`, `ydotool`, `xdotool` and `x11-utils` (`xprop`).
 Configure ydotoold/socket permissions for your distribution rather than running
 the app as root. Native input injection has [security limits](SECURITY.md#desktop-input-and-sandbox-limits).
+
+## Native rpm
+
+Download `monkeyspaw-<deb-version>-1.x86_64.rpm` and its `.rpm.sha256` for
+Fedora or openSUSE. It installs the same files as the deb, and prerelease names
+use `~` in the same way. Verify it, then install it with the command for your
+system:
+
+```sh
+sha256sum -c monkeyspaw-<deb-version>-1.x86_64.rpm.sha256
+sudo dnf install ./monkeyspaw-<deb-version>-1.x86_64.rpm    # Fedora
+sudo zypper install --allow-unsigned-rpm ./monkeyspaw-<deb-version>-1.x86_64.rpm    # openSUSE
+monkeyspaw
+```
+
+The binary needs glibc 2.38, so older distributions refuse the installation.
+
+## Files and credentials
 
 The default library is XDG Documents/MonkeysPaw, usually
 `~/Documents/MonkeysPaw`. General can choose a folder. The app keeps native
