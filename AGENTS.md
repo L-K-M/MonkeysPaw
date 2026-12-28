@@ -139,7 +139,9 @@ Android as well as every Swift job.
 The Android signing ADR also runs `core-linux` to check its recorded
 fingerprint against the release verifier.
 
-Pushes, manual runs and reusable release calls run every job. The reusable
+Pushes, manual runs and reusable release calls select every job. The three Mac
+jobs then run only for tags and manual runs. Release and manual assembly verify
+all eleven assets; PR assembly still verifies the eight non-Mac assets. The reusable
 call's `full-ci` input defaults to true, including release PR dry runs whose
 GitHub event is still `pull_request`. Unknown paths, workflow/action changes,
 and changes to the selector or its test also run everything. Selector errors
@@ -182,7 +184,8 @@ is unaffected.
   engines. `release.yml` gates tag publishing on CI and artifact verification.
 - A Linux host cannot build or test the app. XML and object-ID checks are
   structural checks only; the `macos-app` CI job on `macos-26`, pinned to
-  Xcode 26.0, runs the app build and hosted tests after push. Launch and
+  Xcode 26.0, runs the app build and hosted tests for releases and when
+  started by hand. Launch and
   full-screen panel behavior still need an owner-run macOS check (§15).
 
 ## Linux GLib main-loop rules
@@ -270,6 +273,14 @@ or paid keys are recorded under `docs/platform/`.
 Follow explicit task Git instructions over the shared defaults below. For
 the M0a implementation, work on the current branch, make logical commits,
 and leave pushing and opening the PR to the supervisor.
+
+## Mac checks on GitHub
+
+GitHub has few Mac machines, so its Mac jobs run only for releases and when
+started by hand: `gh workflow run ci.yml --ref <branch>`. On pull requests
+they are skipped. After changing code that only a Mac can build, run the build
+and the tests on a Mac before merging, or start the job by hand and wait for
+it.
 
 <!-- shared-rules:start -->
 

@@ -367,7 +367,11 @@ class WorkflowTests(unittest.TestCase):
                 dependencies = re.findall(r"[\w-]+", needs[1])
                 self.assertIn("changes", dependencies)
                 self.assertLessEqual(set(dependencies), blocks.keys())
-                self.assertIn(f"    if: needs.changes.outputs.{job} == 'true'\n", blocks[job])
+                condition = f"needs.changes.outputs.{job} == 'true'"
+                # GitHub has few Mac machines: only tags and manual runs use them.
+                if job in MACOS | {"core-macos"}:
+                    condition += " && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')"
+                self.assertIn(f"    if: {condition}\n", blocks[job])
 
     def test_release_calls_receive_the_full_ci_default(self):
         source = (ROOT / ".github/workflows/ci.yml").read_text()

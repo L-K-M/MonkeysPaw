@@ -737,7 +737,9 @@ jobs:
   core-macos:
     name: Core on macOS
     needs: changes
-    if: needs.changes.outputs.core-macos == 'true'
+    # GitHub has few Mac machines. Only releases and runs started by hand use
+    # them: gh workflow run ci.yml --ref <branch>
+    if: needs.changes.outputs.core-macos == 'true' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
     runs-on: macos-26
     # Budget both the full Debug suite and the focused Release build.
     timeout-minutes: 30
@@ -757,7 +759,9 @@ jobs:
   macos-app:
     name: macOS app
     needs: changes
-    if: needs.changes.outputs.macos-app == 'true'
+    # GitHub has few Mac machines. Only releases and runs started by hand use
+    # them: gh workflow run ci.yml --ref <branch>
+    if: needs.changes.outputs.macos-app == 'true' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
     runs-on: macos-26
     timeout-minutes: 30
     steps:
@@ -799,7 +803,9 @@ jobs:
   macos-artifacts:
     name: Universal macOS artifacts
     needs: changes
-    if: needs.changes.outputs.macos-artifacts == 'true'
+    # GitHub has few Mac machines. Only releases and runs started by hand use
+    # them: gh workflow run ci.yml --ref <branch>
+    if: needs.changes.outputs.macos-artifacts == 'true' && (github.event_name == 'workflow_dispatch' || github.ref_type == 'tag')
     runs-on: macos-26
     timeout-minutes: 40
     defaults:

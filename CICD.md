@@ -7,6 +7,10 @@ For installation and first use, see the [platform guides](README.md#install).
 installed-artifact checks separately from CI. No owner acceptance is inferred
 from the pipeline description below.
 
+**Mac jobs.** GitHub has few Mac machines, so the Mac jobs run only for releases and
+when started by hand (`gh workflow run ci.yml --ref <branch>`). On pull requests and
+pushes to `main` they are skipped.
+
 `.github/workflows/ci.yml` runs on main pushes, all PRs and manual dispatches,
 and is callable by the release workflow from the same commit. It builds Core
 without GTK on Linux, runs Core/Linux tests and the X11 smoke test, tests Core
@@ -113,9 +117,10 @@ release APK/checksum and Flatpak bundle/checksum. Release assembly and
 publishing fetch the IDs from the verified packaging jobs. The assembly job
 requires exactly nine desktop assets (deb/checksum, Flatpak/checksum, rpm/checksum
 and dmg/zip/manifest) plus the two Android assets (APK/checksum), eleven nonempty
-files in total.
+files in total on releases and manual runs. On PRs, where the macOS producer is
+skipped, it requires the eight non-Mac files instead.
 It rejects extra files, including hidden entries, and requires each checksum manifest to name
-every corresponding payload exactly once before checking all five manifests.
+every corresponding payload exactly once before checking all five manifests (four on PRs).
 Assembly and GitHub publishing require the verified Flatpak and rpm outputs and both
 native image build/smoke results. A failed image gate keeps the release
 unpublished. The publish job creates
@@ -132,9 +137,11 @@ distinct from ordinary CI reports, so retained reports cannot contaminate
 asset assembly after a successful job retry. Signing-ADR changes select
 `core-linux` to check fingerprint agreement.
 
-PRs, including forks, always run the dry-run path. Manual `dry_run` defaults
-to true: all tests, packaging, both native image builds and smoke tests, and workflow-artifact
-comparisons run; GitHub publishing is skipped. Images are never pushed,
+PRs, including forks, always run the dry-run path: all non-Mac tests, packaging,
+both native image builds and smoke tests, and non-Mac workflow-artifact
+comparisons run; Mac jobs and GitHub publishing are skipped. Manual `dry_run`
+defaults to true and additionally runs Mac packaging and the full eleven-asset
+comparison, but still skips GitHub publishing. Images are never pushed,
 including on real releases. On a branch, artifacts use the committed version. Selecting a tag
 also exercises its alignment check. To publish manually, select an existing
 `v*` tag and set `dry_run` to false; publishing from a branch fails.
