@@ -15,10 +15,10 @@
   "components": [
     {
       "name": "BoringSSL (in swift-crypto)",
-      "version": "0226f30467f540a3f62ef48d453f93927da199b6",
+      "version": "d6467d0883ec51ec0a1f91736b0fb45c7ae7268f",
       "license": "Apache-2.0",
-      "source": "https://github.com/google/boringssl/tree/0226f30467f540a3f62ef48d453f93927da199b6",
-      "files": ["boringssl-0226f304-LICENSE"],
+      "source": "https://github.com/google/boringssl/tree/d6467d0883ec51ec0a1f91736b0fb45c7ae7268f",
+      "files": ["boringssl-d6467d08-LICENSE"],
       "verify_version": {
         "file": "checkout:swift-crypto/Sources/CCryptoBoringSSL/hash.txt",
         "regex": "at revision ([0-9a-f]{40})"
