@@ -46,7 +46,7 @@ public struct LoadedPrompt: Sendable {
         if bytes.count > Limits.maxPromptBytes {
             source = nil
             readOnlyReason = .sourceTooLarge
-        } else if let text = String(data: bytes, encoding: .utf8) {
+        } else if let text = PromptUTF8.decode(bytes) {
             source = text
             readOnlyReason = Self.readOnlyReason(for: entry.document) ?? entry.access.readOnlyReason
         } else {

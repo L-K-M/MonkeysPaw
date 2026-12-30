@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving a prompt file that starts with a byte order mark, as some Windows
+  editors write it, keeps the mark. Without it, text that looks like a front
+  matter header became one.
+
 ## [1.2.0] - 2026-12-28
 
 ### Linux
