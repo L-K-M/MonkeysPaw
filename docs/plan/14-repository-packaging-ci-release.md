@@ -149,7 +149,7 @@ Rollout by milestone:
     Release configuration to exercise optimized account validation and stored
     provider-profile round trips.
   - `macos-artifacts` builds Release artifacts with test version `0.1.0-beta.7`
-    and build number `42` on PRs and main, using Xcode 26.0 and system
+    and build number `42` in manual runs and releases, using Xcode 26.0 and system
     `/bin/bash` for the script and shell checks. It checks both architectures,
     strict code signatures, bundle versions and `LSUIElement`,
     mounts the dmg read-only, checks the app and `/Applications` link,
@@ -243,17 +243,20 @@ Rollout by milestone:
     returned by their prerequisite jobs. Android also
     validates APK ID/full version/committed code/API levels and the recorded
     public signer before upload. Ordinary CI round-trips both the signed
-    R8 APK pair and the Flatpak pair. An assembly job requires seven desktop assets
-    plus the explicit two Android assets, exactly nine nonempty files,
-    rejects missing/extra files (including hidden entries), requires exact
-    payload membership in each manifest and checks all four manifests.
-    Assembly and GitHub publishing depend on the verified Flatpak job.
-    The publish job repeats the identical asset gate, creates a draft with all
-    nine assets, downloads every release asset and
-    byte-compares against those verified build outputs before undrafting.
-    Any failure leaves the release unpublished. PRs and manual dry runs do
-    every build and workflow-artifact verification, including both image
-    smoke tests, and skip GitHub publishing. This includes fork PRs.
+    R8 APK pair and the Flatpak pair. An assembly job requires nine desktop assets
+    plus the explicit two Android assets, exactly eleven nonempty files on
+    releases and manual runs, rejects missing/extra files (including hidden
+    entries), requires exact payload membership in each manifest and checks all
+    five manifests. On PRs, the skipped macOS producer leaves eight non-Mac
+    files and four manifests to verify. Assembly and GitHub publishing depend
+    on the verified Flatpak job. The publish job repeats the identical full
+    asset gate, creates a draft with all eleven assets, downloads every release
+    asset and byte-compares against those verified build outputs before
+    undrafting. Any failure leaves the release unpublished. PRs, including
+    forks, do every non-Mac build and workflow-artifact verification, including
+    both image smoke tests, and skip Mac jobs and GitHub publishing. Manual dry
+    runs also run the Mac producer and verify all eleven assets, but still skip
+    GitHub publishing.
     The publish job requires a tag and a true
     publish output. Generated release notes link to `CHANGELOG.md` at the full
     release tag, retain Android checksum/sideload guidance and the public-signing

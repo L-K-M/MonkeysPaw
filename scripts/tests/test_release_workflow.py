@@ -296,6 +296,23 @@ class ReleaseAssetTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertFalse(self.calls.exists(), "An invalid set reached draft creation")
 
+    def test_pr_assembly_allows_skipped_macos_but_publication_still_requires_it(self):
+        job = JOBS["artifacts"]
+        self.assertIn("always()", job)
+        self.assertIn("needs.macos.result == 'skipped'", job)
+        self.assertIn("if: needs.macos.result == 'success'", job)
+        for name in (f"MonkeysPaw-{self.version}.dmg", f"MonkeysPaw-{self.version}.zip",
+                     f"MonkeysPaw-{self.version}.sha256"):
+            (self.dist / name).unlink()
+        self.env.update({"MACOS_RESULT": "skipped", "ALLOW_MACOS_SKIPPED": "true"})
+        result = self.run_step("artifacts", "Require every asset and verify checksums")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.calls.unlink(missing_ok=True)
+        self.env["ALLOW_MACOS_SKIPPED"] = "false"
+        result = self.run_step("publish", "Create draft and attach every asset")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse(self.calls.exists(), "An incomplete asset set reached draft creation")
+
     def test_nine_desktop_assets_plus_android_pair_pass_assembly_and_draft_creation(self):
         result = self.run_step("artifacts", "Require every asset and verify checksums")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
