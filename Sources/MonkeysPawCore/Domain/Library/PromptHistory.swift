@@ -14,7 +14,7 @@ public struct PromptHistorySnapshot: Equatable, Sendable {
         self.revision = revision
         self.provenance = provenance
         byteCount = bytes.count
-        source = bytes.count <= Limits.maxPromptBytes ? String(data: bytes, encoding: .utf8) : nil
+        source = bytes.count <= Limits.maxPromptBytes ? PromptUTF8.decode(bytes) : nil
         let document = PromptCodec.parseFile(bytes, filename: filename)
         if document.isReadOnly { restoreFailure = .unsupportedFormat(document.frontMatter.format) }
         else if document.issues.contains(where: { $0.severity == .error }) { restoreFailure = .invalidPrompt }

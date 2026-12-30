@@ -279,6 +279,25 @@ final class PromptEditingRegressionTests: XCTestCase {
         }
     }
 
+    func testSavingAnEditKeepsALeadingByteOrderMark() throws {
+        let h = PromptEditingHarness()
+        // Behind the mark, this is ordinary text and no front matter.
+        let source = "\u{feff}---\ntitle: Text\n---\nBody"
+        let (session, loaded) = try h.open(source)
+        XCTAssertEqual(loaded.document.body.utf8.count, source.utf8.count)
+        let text = try XCTUnwrap(loaded.source)
+        XCTAssertEqual(Data(text.utf8), Data(source.utf8))
+
+        guard case .saved(let entry) = try h.save(text + "!", session: session, stamp: loaded.stamp) else {
+            return XCTFail("Expected a saved prompt.")
+        }
+        XCTAssertEqual(Data(entry.document.body.utf8), Data((source + "!").utf8))
+        XCTAssertEqual(entry.document.frontMatter.title, "a", "the name of the file")
+
+        let revisions = try h.library.historyForEditing(entry.identity, filename: "a.md")
+        XCTAssertEqual(revisions.map { $0.source.map { Data($0.utf8) } }, [Data(source.utf8)])
+    }
+
     func testPostDeactivationSessionCompletesAllOperationsImmediately() {
         let h = PromptEditingHarness(heldWork: true)
         h.main.isHeld = true
